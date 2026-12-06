@@ -1,5 +1,6 @@
 import csv
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,8 +28,9 @@ class TuningTest(unittest.TestCase):
         self.bad_lr = None
         self.bad_report = False
         self.runtime = {"version": "1"}
+        self.real_environment = tuning._environment
         self.addCleanup(patch.stopall)
-        patch.object(tuning, "_environment", side_effect=lambda: self.runtime).start()
+        patch.object(tuning, "_environment", side_effect=lambda model: self.runtime).start()
         patch.object(tuning, "train_model", side_effect=self.fake_training).start()
 
     def fake_training(self, model, data_dir, output_dir, config_path, batch):
@@ -41,7 +43,7 @@ class TuningTest(unittest.TestCase):
             raise ArithmeticError("synthetic training failure")
         fold = Path(output_dir) / model / batch
         (fold / "model").mkdir(exist_ok=True, parents=True)
-        for name in tuning.ARTIFACTS:
+        for name in tuning.ARTIFACTS[model]:
             (fold / name).write_text("fixture", encoding="utf-8")
         score = {"B03": "0.7000", "B04": "-0.1000"}[batch] if lr == 0.001 else "0.4500"
         report = "invalid" if self.bad_report else f"客观总分              : {score}\n"
@@ -135,6 +137,64 @@ class TuningTest(unittest.TestCase):
         for bad in (0, -1, float("inf"), float("nan"), True, "1"):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "positive finite"):
                 self.run_search(budget=bad)
+
+    def test_xgboost_deep_merge_and_model_specific_resume(self):
+        base = {"params": {"seed": 81, "eta": 0.025}}
+        changes = {"params": {"max_depth": 6, "gamma": 0.25, "alpha": 0.5, "colsample_bynode": 0.75},
+                   "num_boost_round": 200, "history_priors": True}
+        self.search.write_text(json.dumps([{"name": "base", "params": {}},
+                                           {"name": "deep", "params": changes}]))
+        calls = []
+        def fit_booster(model, data_dir, output_dir, config_path, batch):
+            self.assertEqual(model, "xgboost")
+            config = json.loads(config_path.read_text())
+            params = config["params"]
+            self.assertEqual((params["seed"], params["eta"], params["tree_method"]), (81, 0.025, "hist"))
+            calls.append((params["max_depth"], batch))
+            folder = output_dir / model / batch
+            (folder / "model").mkdir(parents=True, exist_ok=True)
+            for artifact in tuning.ARTIFACTS[model]:
+                (folder / artifact).write_text("fixture", encoding="utf-8")
+            (folder / "official_report.txt").write_text(f"客观总分 : 0.{params['max_depth']}\n", encoding="utf-8")
+            return folder / "model"
+
+        def run():
+            return tuning.tune(self.data, self.root, base, self.search, model="xgboost")
+
+        with patch.object(tuning, "train_model", side_effect=fit_booster):
+            path = run()
+            self.assertEqual(path.parent, self.root / "tuning_xgboost")
+            best = json.loads(path.read_text())
+            self.assertTrue(best["history_priors"])
+            self.assertEqual((best["params"]["reg_alpha"], best["num_boost_round"]), (0.5, 200))
+            self.assertEqual(calls, [(4, "B03"), (4, "B04"), (6, "B03"), (6, "B04")])
+            run()
+            self.assertEqual(len(calls), 4)
+            with (path.parent / "leaderboard.csv").open(newline="", encoding="utf-8") as file:
+                winner = next(csv.DictReader(file))
+            run_dir = path.parent / winner["run"]
+            signature = json.loads((run_dir / "signature.json").read_text())
+            self.assertIn("models/xgboost_model.py", signature["src"])
+            self.assertIn("history.py", signature["src"])
+            self.assertNotIn("models/tjepa.py", signature["src"])
+            fold = run_dir / "xgboost" / "B03"
+            self.assertFalse((fold / "training_metrics.json").exists())
+            (fold / "model" / "xgboost.ubj").unlink()
+            run()
+            self.assertEqual(calls[4:], [(6, "B03")])
+
+    def test_xgboost_fixed_parameters_and_no_torch_dependency(self):
+        for invalid, message in (({"seed": 321}, "fixed seed"), ({"objective": "reg:squarederror"}, "objective"),
+                                 ({"eta_typo": 0.05}, "Unsupported")):
+            with self.subTest(invalid=invalid):
+                self.search.write_text(json.dumps([{"name": "base", "params": {}},
+                                                   {"name": "bad", "params": {"params": invalid}}]))
+                with self.assertRaisesRegex(ValueError, message):
+                    tuning.tune(self.data, self.root, None, self.search, model="xgboost")
+        with patch.dict(sys.modules, {"torch": None}):
+            environment = self.real_environment("xgboost")
+        self.assertIn("xgboost", environment["packages"])
+        self.assertNotIn("torch", environment["packages"])
 
     def test_baseline_and_seed_and_ties(self):
         self.candidates[0]["params"] = {"resnet_lr": 0.002}

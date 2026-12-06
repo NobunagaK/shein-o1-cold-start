@@ -32,16 +32,17 @@ python -m unittest discover -s tests -v
 
 ```bash
 python main.py audit --data-dir data/official --out outputs/data_quality.json
-python main.py tune --data-dir data/official --output-dir outputs
-python main.py validate --model xgboost --data-dir data/official --val-batch B05
+python main.py tune --model xgboost --data-dir data/official --output-dir outputs
+python main.py tune --model tjepa_resnet --data-dir data/official --output-dir outputs
+python main.py validate --model xgboost --data-dir data/official --val-batch B05 --config outputs/tuning_xgboost/best_config.json
 python main.py validate --model tjepa_resnet --data-dir data/official --val-batch B05 --config outputs/tuning/best_config.json
 ```
 
-调参逐一比较 `configs/tjepa_search.json` 的 16 个候选。每个候选在 B01–B02 上拟合并给 B03 打分，再在 B01–B03 上拟合并给 B04 打分。按两批官方客观总分的均值选出配置，写入 `outputs/tuning/best_config.json`。每折单独保留训练权重、预测和官方报告。可用 `--budget-minutes 10` 设置调参软时限。基线始终完成两折，之后到期只保留进行中的单折和可用缓存，排名只统计已完成两折的候选。B05 比较和全量重训另计。首次跑通流程可给 `tune` 加 `--max-trials 2`。恢复默认试验数后，命令会复用通过校验的已完成试验。
+XGBoost 从 `configs/xgboost_search.json` 中的 14 个候选选择，结果位于 `outputs/tuning_xgboost/`。原始配置有 140 轮、700 棵树，扩展搜索覆盖 140–400 轮、深度 4–8、每棵 12–48 叶的上限，以及不同采样和正则强度。T-JEPA 在 CPU 搜索中逐一比较 `configs/tjepa_search.json` 的 16 个候选。每个候选在 B01–B02 上拟合并给 B03 打分，再在 B01–B03 上拟合并给 B04 打分。按两批官方客观总分的均值选出配置，写入 `outputs/tuning/best_config.json`。每折单独保留训练权重、预测和官方报告。可用 `--budget-minutes 10` 设置调参软时限。基线始终完成两折，之后到期只保留进行中的单折和可用缓存，排名只统计已完成两折的候选。B05 比较和全量重训另计。首次跑通流程可给 `tune` 加 `--max-trials 2`。恢复默认试验数后，命令会复用通过校验的已完成试验。
 
 Colab 选择 GPU 运行时后，默认改用 `configs/tjepa_search_gpu.json`。该搜索保留小模型对照，优先测试约 127 万和 189 万参数的候选。默认给 GPU 搜索 30 分钟软预算，可以用 `O1_BUDGET_MINUTES` 调整。`training_metrics.json` 逐折记录实际训练设备、训练秒数、推理参数量和 CUDA 峰值显存；官方 CPU 运行限制单独以预测包复核。
 
-B05 官方客观总分为调优后的 T-JEPA **0.2996**、XGBoost **0.2886**、默认 T-JEPA **0.2061**。本次选择调优后的神经模型。可直接使用 `configs/tjepa_selected.json` 复现本次选择，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
+B05 官方客观总分为调优后的 T-JEPA **0.2996**、调优后的 XGBoost **0.2897**。两者默认配置分别为 **0.2061** 和 **0.2886**。本次选择调优后的神经模型。可直接用 `configs/tjepa_selected.json` 与 `configs/xgboost_selected.json` 复现两个获选配置，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
 
 ## 全量训练、公开预测与终评打包
 
@@ -66,4 +67,4 @@ python outputs/team_pkg/predict.py --data-dir outputs/public_data --out outputs/
 cmp outputs/submission_public.csv outputs/package_predictions.csv
 ```
 
-正式提交还需要 PDF 方案报告和按官方模板填写的 AI 协作记录。仓库里的两份 Markdown 是工作稿，团队需补全真实分工、工时、核验记录及最终版本。[AI 协作记录草稿](docs/ai_collaboration.md) · [官网提交清单](https://careers.shein.cn/ai-challenge#rules)
+正式提交还需要 PDF 方案报告和按官方模板填写的 AI 协作记录。仓库里的两份 Markdown 是工作稿，团队需补全真实分工、工时、核验记录及最终版本。仓库中的 `docs/ai_collaboration.md` 供团队单独填写。[官网提交清单](https://careers.shein.cn/ai-challenge#rules)

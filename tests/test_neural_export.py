@@ -28,7 +28,11 @@ class FineTuneExportTest(unittest.TestCase):
             tjepa.fit(items, labels, config, tmp)
             with np.load(path, allow_pickle=False) as saved:
                 previous = saved["encoder.num_w"]
-            tjepa.fit(items, labels, dict(config, finetune_epochs=2), tmp)
+            measured = {}
+            tjepa.fit(items, labels, dict(config, finetune_epochs=2), tmp, metrics=measured)
+            self.assertEqual(measured["device"], "cpu")
+            self.assertGreater(measured["training_wall_seconds"], 0)
+            self.assertNotIn("peak_allocated_vram_bytes", measured)
             with np.load(path, allow_pickle=False) as saved:
                 self.assertFalse(np.array_equal(saved["encoder.num_w"], previous))
                 schema = json.loads(saved["metadata"].item())["schema"]
@@ -37,6 +41,8 @@ class FineTuneExportTest(unittest.TestCase):
                 spread = torch.from_numpy(saved["representation_scale"])
                 encoder = tjepa.FeatureEncoder(schema, config)
                 head = TabularResNet(center.numel(), width=8, hidden=6, blocks=1, dropout=0.1)
+                expected_count = sum(p.numel() for m in (encoder, head) for p in m.parameters())
+                self.assertEqual(measured["inference_parameters"], expected_count)
                 for prefix, module in (("encoder.", encoder), ("head.", head)):
                     module.load_state_dict({k[len(prefix):]: torch.from_numpy(saved[k])
                                             for k in saved.files if k.startswith(prefix)})

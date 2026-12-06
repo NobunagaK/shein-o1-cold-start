@@ -32,7 +32,7 @@
 - **XGBoost** 使用原始数值，树模型学习缺失值的分支。类别字典在训练折建立，新类别走缺失分支。
 - **T-JEPA** 在训练折上确定填补中位数、缩放参数与类别词典；数值缺失另加标记，类别有未知编码。预训练和监督训练均使用当前训练折，公开集只参与最终预测或无标签的质检。
 - **可选的 `listing_context`** 比较对数价格、相对本类目训练中位数的价格、对数店铺累计量与供给量，以及属性值数量。稀疏或未见叶类目用训练折的全局价格中位数作参照，属性数量的 -1 在此配置中表示缺失。
-- **词表候选** 把门槛从至少出现于 25 件训练商品改成 5 件，上限从 140 扩为 768。出现在评估批次的新词不会进入本折词表。分类器仍保留完整的结构化输入路径。
+- **词表候选** 把门槛从至少出现于 25 件训练商品改成 5 件，神经模型的上限从 140 扩为 768，XGBoost 的扩词候选使用 512。出现在评估批次的新词不会进入本折词表。分类器仍保留完整的结构化输入路径。
 
 - **可选的历史动销先验** 按履约模式、店铺主营类目、叶类目和店铺逐层平滑五档计数，伪计数为 20。每件商品只使用上架批次严格之前的训练标签。新店在店铺层回退到类目分布，第一批使用五档均匀先验。导出内容为组级计数，未存储商品编号。一起掩盖同源的先验特征，避免遮盖一项时其他项直接给出答案。
 
@@ -43,7 +43,7 @@
 使用相同 B05 切分分别运行以下命令，查看各自的 `outputs/<模型>/B05/official_report.txt`。评分器需要传入 B01–B04 的训练店铺名单，以正确识别 B05 的新店。
 
 ```bash
-python main.py validate --model xgboost --data-dir data/official --val-batch B05
+python main.py validate --model xgboost --data-dir data/official --val-batch B05 --config outputs/tuning_xgboost/best_config.json
 python main.py validate --model tjepa_resnet --data-dir data/official --val-batch B05 --config outputs/tuning/best_config.json
 ```
 

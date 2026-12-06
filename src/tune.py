@@ -1,4 +1,4 @@
-"""Select a T-JEPA configuration using equal-weight official B03 and B04 scores."""
+"""Select a model configuration using equal-weight official B03 and B04 scores."""
 
 import csv
 import hashlib
@@ -22,14 +22,20 @@ from .train import CONFIG_DIR, train_model
 MODEL = "tjepa_resnet"
 FOLDS = ("B03", "B04")
 INPUTS = ("train.csv", "shop_hist_monthly.csv", "category_trend.csv", "evaluate.py", "cost_matrix.csv")
-SOURCES = (
-    "tune.py", "train.py", "data.py", "features.py", "inference.py", "evaluate.py",
-    "models/neural_inference.py", "models/tjepa.py", "models/tabular_resnet.py",
-)
-ARTIFACTS = (
-    "official_report.txt", "predictions.csv", "config.json", "training_metrics.json", "model/manifest.json",
-    "model/features.json", "model/tjepa_resnet.npz",
-)
+COMMON_SOURCES = ("tune.py", "train.py", "data.py", "features.py", "history.py", "inference.py", "evaluate.py")
+MODEL_SOURCES = {
+    "tjepa_resnet": ("models/neural_inference.py", "models/tjepa.py", "models/tabular_resnet.py"),
+    "xgboost": ("models/xgboost_model.py",),
+}
+COMMON_ARTIFACTS = ("official_report.txt", "predictions.csv", "config.json", "model/manifest.json", "model/features.json")
+ARTIFACTS = {
+    "tjepa_resnet": COMMON_ARTIFACTS + ("training_metrics.json", "model/tjepa_resnet.npz"),
+    "xgboost": COMMON_ARTIFACTS + ("model/xgboost.ubj",),
+}
+XGB_EXTRA_PARAMS = {
+    "subsample", "colsample_bytree", "colsample_bylevel", "colsample_bynode",
+    "gamma", "reg_alpha", "max_bin", "grow_policy", "max_delta_step",
+}
 TOTAL = re.compile(r"^\s*客观总分\s*[:：]\s*([+-]?\d+(?:\.\d+)?)\s*$", re.MULTILINE)
 
 
@@ -59,15 +65,16 @@ def _hash_file(path):
     return digest.hexdigest()
 
 
-def _environment():
+def _environment(model):
     versions = {}
-    for name in ("numpy", "pandas", "scipy", "scikit-learn", "torch"):
+    backend = "torch" if model == "tjepa_resnet" else "xgboost"
+    for name in ("numpy", "pandas", "scipy", "scikit-learn", backend):
         try:
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             versions[name] = None
     info = {"python": sys.version, "platform": platform.platform(), "packages": versions}
-    if versions["torch"] is not None:
+    if versions.get("torch") is not None:
         import torch
 
         info["cuda_version"] = torch.version.cuda
@@ -75,13 +82,14 @@ def _environment():
     return info
 
 
-def _context(data_dir, base):
+def _context(data_dir, base, model):
     src = Path(__file__).resolve().parent
-    sources = SOURCES + (("history.py",) if (src / "history.py").is_file() else ())
+    sources = COMMON_SOURCES + MODEL_SOURCES[model]
     return {
+        "model": model,
         "base_config": base,
         "validation": {"folds": FOLDS, "aggregation": "equal mean of printed official scores"},
-        "runtime": _environment(),
+        "runtime": _environment(model),
         "src": {name: _hash_file(src / name) for name in sources},
         "inputs": {name: _hash_file(data_dir / name) for name in INPUTS},
     }
@@ -106,7 +114,30 @@ def _writer_lock(folder):
         yield
 
 
-def _candidates(base, search_path, max_trials):
+def _merge_config(base, overrides, model):
+    if not isinstance(overrides, dict) or set(overrides) - set(base):
+        raise ValueError(f"Unknown parameters or invalid configuration for {model}")
+    config = dict(base, **overrides)
+    if model == "xgboost" and "params" in overrides:
+        if not isinstance(overrides["params"], dict):
+            raise ValueError("XGBoost params must be a JSON object")
+        aliases = {"alpha": "reg_alpha", "lambda": "reg_lambda", "learning_rate": "eta",
+                   "min_split_loss": "gamma"}
+        nested = {aliases.get(key, key): value for key, value in overrides["params"].items()}
+        if "objective" in nested and nested["objective"] != "multi:softprob":
+            raise ValueError("XGBoost objective is fixed at multi:softprob")
+        allowed = set(base["params"]) | XGB_EXTRA_PARAMS | {"objective"}
+        if set(nested) - allowed:
+            raise ValueError(f"Unsupported or fixed XGBoost parameters: {sorted(set(nested) - allowed)}")
+        config["params"] = dict(base["params"], **nested)
+    return config
+
+
+def _seed(config, model):
+    return config["params"]["seed"] if model == "xgboost" else config["seed"]
+
+
+def _candidates(base, search_path, max_trials, model):
     entries = _read(search_path)
     if not isinstance(entries, list) or not entries:
         raise ValueError("The search JSON must be a nonempty list of name/params objects")
@@ -118,10 +149,8 @@ def _candidates(base, search_path, max_trials):
         params = entry["params"]
         if not isinstance(name, str) or not name.strip() or name in candidates:
             raise ValueError("Each candidate must have a unique, nonempty name")
-        if not isinstance(params, dict) or set(params) - set(base):
-            raise ValueError(f"Unknown parameters or invalid params for {name}")
-        config = dict(base, **params)
-        if config["seed"] != base["seed"]:
+        config = _merge_config(base, params, model)
+        if _seed(config, model) != _seed(base, model):
             raise ValueError("All candidates must use the fixed seed in the base configuration")
         if index == 0 and config != base:
             raise ValueError("The first candidate must reproduce the base configuration")
@@ -136,22 +165,23 @@ def _official_score(fold):
     return Decimal(matches[0])
 
 
-def _cache_valid(fold):
+def _cache_valid(fold, artifacts):
     try:
         receipt = _read(fold / "checksums.json")
-        return receipt == {name: _hash_file(fold / name) for name in ARTIFACTS}
+        return receipt == {name: _hash_file(fold / name) for name in artifacts}
     except (FileNotFoundError, ValueError, UnicodeDecodeError):
         return False
 
 
-def _run_fold(data_dir, trial, batch, deadline):
-    fold = trial / MODEL / batch
-    if not _cache_valid(fold):
+def _run_fold(data_dir, trial, batch, deadline, model):
+    fold = trial / model / batch
+    artifacts = ARTIFACTS[model]
+    if not _cache_valid(fold, artifacts):
         if deadline is not None and monotonic() >= deadline:
             return None
-        train_model(MODEL, data_dir, trial, trial / "config.json", batch)
+        train_model(model, data_dir, trial, trial / "config.json", batch)
         score = _official_score(fold)
-        _write(fold / "checksums.json", _json({name: _hash_file(fold / name) for name in ARTIFACTS}))
+        _write(fold / "checksums.json", _json({name: _hash_file(fold / name) for name in artifacts}))
         return score
     return _official_score(fold)
 
@@ -170,7 +200,7 @@ def _leaderboard(path, rows):
     return complete
 
 
-def tune(data_dir, output_dir, base_config, search_path, max_trials=None, budget_minutes=None):
+def tune(data_dir, output_dir, base_config, search_path, max_trials=None, budget_minutes=None, model=MODEL):
     """Always finish the baseline. After the deadline reuse caches but start no new folds.
 
     An in-flight fold finishes normally. Only complete candidates can win. Elapsed seconds
@@ -183,15 +213,15 @@ def tune(data_dir, output_dir, base_config, search_path, max_trials=None, budget
             raise ValueError("budget_minutes must be a positive finite number")
         deadline = monotonic() + 60 * budget_minutes
     data_dir = Path(data_dir)
-    default = _read(CONFIG_DIR / (MODEL + ".json"))
+    if model not in MODEL_SOURCES:
+        raise ValueError(f"Unknown tuning model: {model!r}")
+    default = _read(CONFIG_DIR / (model + ".json"))
     overrides = base_config or {}
     if not isinstance(overrides, dict):
         overrides = _read(overrides)
-    if set(overrides) - set(default):
-        raise ValueError("The base configuration contains unknown parameters")
-    base = dict(default, **overrides)
-    candidates = _candidates(base, search_path, max_trials)
-    tuning = Path(output_dir) / "tuning"
+    base = _merge_config(default, overrides, model)
+    candidates = _candidates(base, search_path, max_trials, model)
+    tuning = Path(output_dir) / ("tuning_xgboost" if model == "xgboost" else "tuning")
     tuning.mkdir(parents=True, exist_ok=True)
     with _writer_lock(tuning):
         # Publish the winner only after processing the current request, so a failed or
@@ -201,7 +231,7 @@ def tune(data_dir, output_dir, base_config, search_path, max_trials=None, budget
         rows = [{"name": name, "status": "pending"} for name, _ in candidates]
         board = tuning / "leaderboard.csv"
         _leaderboard(board, rows)
-        context = _context(data_dir, base)
+        context = _context(data_dir, base, model)
         for index, (row, (name, config)) in enumerate(zip(rows, candidates)):
             started = monotonic()
             signature = dict(context, config=config)
@@ -213,7 +243,7 @@ def tune(data_dir, output_dir, base_config, search_path, max_trials=None, budget
             row["run"] = trial.relative_to(tuning).as_posix()
             try:
                 for batch in FOLDS:
-                    score = _run_fold(data_dir, trial, batch, None if index == 0 else deadline)
+                    score = _run_fold(data_dir, trial, batch, None if index == 0 else deadline, model)
                     if score is not None:
                         row[batch] = score
                 if all(batch in row for batch in FOLDS):

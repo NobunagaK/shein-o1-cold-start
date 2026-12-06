@@ -21,11 +21,12 @@ def main():
         action.add_argument("--model-dir", required=True, type=Path)
         action.add_argument("--out", required=True, type=Path)
     configs = Path(__file__).resolve().parent / "configs"
-    search = actions.add_parser("tune", help="Select T-JEPA settings on B03 and B04")
+    search = actions.add_parser("tune", help="Select model settings on B03 and B04")
+    search.add_argument("--model", choices=("xgboost", "tjepa_resnet"), default="tjepa_resnet")
     search.add_argument("--data-dir", required=True, type=Path)
     search.add_argument("--output-dir", type=Path, default=Path("outputs"))
-    search.add_argument("--config", type=Path, default=configs / "tjepa_resnet.json")
-    search.add_argument("--search", type=Path, default=configs / "tjepa_search.json")
+    search.add_argument("--config", type=Path)
+    search.add_argument("--search", type=Path)
     search.add_argument("--max-trials", type=int)
     search.add_argument("--budget-minutes", type=float, help="Soft wall-clock budget for the search")
     source = actions.add_parser("source", help="Export reproducible project source for review")
@@ -39,14 +40,16 @@ def main():
 
         print(train_model(args.model, args.data_dir, args.output_dir, args.config, getattr(args, "val_batch", None)))
     elif args.action == "predict":
-        from src.inference import predict_file
+        from predict import run_prediction
 
-        predict_file(args.data_dir, args.model_dir, args.out)
+        run_prediction(args.data_dir, args.model_dir, args.out)
     elif args.action == "tune":
         from src.tune import tune
 
-        print(tune(args.data_dir, args.output_dir, args.config, args.search,
-                   args.max_trials, args.budget_minutes))
+        default_search = "xgboost_search.json" if args.model == "xgboost" else "tjepa_search.json"
+        print(tune(args.data_dir, args.output_dir, args.config or configs / (args.model + ".json"),
+                   args.search or configs / default_search, args.max_trials, args.budget_minutes,
+                   model=args.model))
     elif args.action == "source":
         from src.package import package_source
 
