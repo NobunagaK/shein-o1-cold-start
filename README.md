@@ -44,6 +44,16 @@ Colab 选择 GPU 运行时后，默认改用 `configs/tjepa_search_gpu.json`。�
 
 B05 官方客观总分为调优后的 T-JEPA **0.2996**、调优后的 XGBoost **0.2897**。两者默认配置分别为 **0.2061** 和 **0.2886**。本次选择调优后的神经模型。可直接用 `configs/tjepa_selected.json` 与 `configs/xgboost_selected.json` 复现两个获选配置，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
 
+## 一次训练并保留五档神经模型
+
+```bash
+python main.py capacity --data-dir data/official --output-dir outputs
+```
+
+该命令在 B01–B05 的全部 20,000 件有标签商品上分别训练嵌入宽度 16、32、48、64、96 的五个模型，分别保存完整配置、训练资源记录、特征编码及 CPU 推理权重。每个模型均使用历史先验和 3 轮联合微调。`outputs/capacity/summary.csv` 的 `model_dir` 是相对于该清单目录的路径。重新执行时，已完成的配置经过文件校验后可复用。调参的分钟预算只影响搜索，五档全量训练另计。
+
+Colab 工作流默认在单个运行时依次训练这五档。完成后，如果最终选中的配置对应其中一个模型，就直接打包它。全量权重与历史统计保存在团队获准使用的输出目录。
+
 ## 全量训练、公开预测与终评打包
 
 ```bash

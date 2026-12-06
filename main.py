@@ -29,6 +29,11 @@ def main():
     search.add_argument("--search", type=Path)
     search.add_argument("--max-trials", type=int)
     search.add_argument("--budget-minutes", type=float, help="Soft wall-clock budget for the search")
+    capacities = actions.add_parser("capacity", help="Train and retain all five full-data T-JEPA capacities")
+    capacities.add_argument("--data-dir", required=True, type=Path)
+    capacities.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    capacities.add_argument("--widths", nargs="+", type=int, choices=(16, 32, 48, 64, 96),
+                            help="Optional subset of embedding widths (default: all five)")
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
@@ -54,6 +59,10 @@ def main():
         from src.package import package_source
 
         print(package_source(args.out))
+    elif args.action == "capacity":
+        from src.capacity import train_capacities
+
+        print(train_capacities(args.data_dir, args.output_dir, args.widths))
     elif args.action == "audit":
         from src.audit import audit
 
