@@ -1,5 +1,7 @@
 """Regression tests for the official submission contract."""
 
+import csv
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +13,7 @@ import numpy as np
 
 from src.inference import submission_frame
 import src.package as packaging
-from src.package import package_model, package_source
+from src.package import package_capacities, package_model, package_source
 
 
 class SubmissionFormatTests(unittest.TestCase):
@@ -122,3 +124,72 @@ class ReviewSourceTests(unittest.TestCase):
             self.assertIsNone(cells[0]["execution_count"])
             self.assertEqual(cells[0]["source"], ["print(1)"])
             self.assertEqual(json.loads(notebook.read_text(encoding="utf-8")), dirty)
+
+
+class CapacityPackageTests(unittest.TestCase):
+    def setUp(self):
+        from src.capacity import COLUMNS, SIZES
+
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.summary = self.root / "summary.csv"
+        self.archive = self.root / "download.zip"
+        self.columns = COLUMNS
+        self.rows = []
+        for width, name in SIZES.items():
+            run = self.root / name / "tjepa_resnet" / "full"
+            model = run / "model"
+            model.mkdir(parents=True)
+            (model / "manifest.json").write_text('{"model":"tjepa_resnet"}')
+            (model / "features.json").write_text("{}")
+            (model / "tjepa_resnet.npz").write_bytes(str(width).encode())
+            (run / "config.json").write_text(json.dumps({"embedding_dim": width}))
+            (run / "training_metrics.json").write_text('{"device":"cpu"}')
+            (run / "train.csv").write_text("never archive")
+            self.rows.append(dict(name=name, embedding_dim=width, status="ok",
+                                  model_dir=model.relative_to(self.root).as_posix()))
+
+    def write_rows(self, rows):
+        with self.summary.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=self.columns)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def test_download_covers_five_runnable_packages_config_metrics_and_summary(self):
+        self.write_rows(self.rows)
+        package_capacities(self.summary, self.archive)
+        with ZipFile(self.archive) as archive:
+            expected = {"summary.csv"}
+            for row in self.rows:
+                width = row["embedding_dim"]
+                prefix = f"width_{width}/"
+                expected.update(prefix + name for name in
+                                ("team_pkg.zip", "config.json", "training_metrics.json"))
+                self.assertEqual(json.loads(archive.read(prefix + "config.json"))["embedding_dim"], width)
+                with ZipFile(io.BytesIO(archive.read(prefix + "team_pkg.zip"))) as team:
+                    self.assertIn("predict.py", team.namelist())
+                    self.assertEqual(team.read("model/tjepa_resnet.npz"), str(width).encode())
+                    self.assertFalse(any(n.endswith(".csv") for n in team.namelist()))
+            self.assertEqual(set(archive.namelist()), expected)
+            self.assertEqual(archive.read("summary.csv"), self.summary.read_bytes())
+
+    def test_partial_duplicate_foreign_or_missing_artifacts_preserve_existing_zip(self):
+        self.archive.write_bytes(b"previous successful archive")
+        for bad in (self.rows[:-1], self.rows[:-1] + self.rows[:1],
+                    self.rows[:-1] + [dict(self.rows[-1], status="running")],
+                    self.rows[:-1] + [dict(self.rows[-1], model_dir="../outside/model")]):
+            with self.subTest(row=bad[-1]):
+                self.write_rows(bad)
+                with self.assertRaises(ValueError):
+                    package_capacities(self.summary, self.archive)
+                self.assertEqual(self.archive.read_bytes(), b"previous successful archive")
+        self.write_rows(self.rows)
+        weight = self.root / self.rows[-1]["model_dir"] / "tjepa_resnet.npz"
+        weight.unlink()
+        with self.assertRaises(ValueError):
+            package_capacities(self.summary, self.archive)
+        weight.symlink_to(self.summary)
+        with self.assertRaises(ValueError):
+            package_capacities(self.summary, self.archive)
+        self.assertEqual(self.archive.read_bytes(), b"previous successful archive")

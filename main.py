@@ -62,7 +62,12 @@ def main():
     elif args.action == "capacity":
         from src.capacity import train_capacities
 
-        print(train_capacities(args.data_dir, args.output_dir, args.widths))
+        summary = train_capacities(args.data_dir, args.output_dir, args.widths)
+        print(summary)
+        if args.widths is None or set(args.widths) == {16, 32, 48, 64, 96}:
+            from src.package import package_capacities
+
+            print(package_capacities(summary, summary.parent / "all_five_packages.zip"))
     elif args.action == "audit":
         from src.audit import audit
 
