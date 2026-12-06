@@ -20,6 +20,19 @@ def main():
     for action in (predict, actions.add_parser("package")):
         action.add_argument("--model-dir", required=True, type=Path)
         action.add_argument("--out", required=True, type=Path)
+    configs = Path(__file__).resolve().parent / "configs"
+    search = actions.add_parser("tune", help="Select T-JEPA settings on B03 and B04")
+    search.add_argument("--data-dir", required=True, type=Path)
+    search.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    search.add_argument("--config", type=Path, default=configs / "tjepa_resnet.json")
+    search.add_argument("--search", type=Path, default=configs / "tjepa_search.json")
+    search.add_argument("--max-trials", type=int)
+    search.add_argument("--budget-minutes", type=float, help="Soft wall-clock budget for the search")
+    source = actions.add_parser("source", help="Export reproducible project source for review")
+    source.add_argument("--out", required=True, type=Path)
+    check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
+    check.add_argument("--data-dir", required=True, type=Path)
+    check.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     if args.action in ("train", "validate"):
         from src.train import train_model
@@ -29,6 +42,19 @@ def main():
         from src.inference import predict_file
 
         predict_file(args.data_dir, args.model_dir, args.out)
+    elif args.action == "tune":
+        from src.tune import tune
+
+        print(tune(args.data_dir, args.output_dir, args.config, args.search,
+                   args.max_trials, args.budget_minutes))
+    elif args.action == "source":
+        from src.package import package_source
+
+        print(package_source(args.out))
+    elif args.action == "audit":
+        from src.audit import audit
+
+        print(audit(args.data_dir, args.out))
     else:
         from src.package import package_model
 

@@ -1,4 +1,4 @@
-"""Fit a masked latent-prediction encoder and a supervised ResNet on frozen field embeddings."""
+"""Pretrain a feature encoder, fit a ResNet readout, and optionally fine-tune both."""
 from __future__ import annotations
 
 import copy
@@ -97,9 +97,10 @@ class MaskedFieldPredictor(nn.Module):
 def _mask_groups(field_names):
     # Mask attributes together with their presence indicators so one cannot answer for the other.
     correlated = (
-        ("price", "has_price_ref"),
-        ("n_attr_rows", "n_attr_types", "fulfillment_mode", "__attribute_terms__"),
-        ("cum_sku", "gmv_band", "hit_rate_band"),
+        ("price", "has_price_ref", "log_price", "log_price_vs_category"),
+        ("n_attr_rows", "n_attr_types", "attr_value_count", "fulfillment_mode", "__attribute_terms__"),
+        ("cum_sku", "log_cum_sku", "gmv_band", "hit_rate_band"),
+        tuple(name for name in field_names if name.startswith("prior_")),
     )
     groups = []
     used = set()
@@ -169,6 +170,34 @@ def _pretrain(encoder, inputs, schema, config, device):
                     target.mul_(decay).add_(source, alpha=1 - decay)
 
 
+def _fine_tune(encoder, head, inputs, labels, mean, scale, settings, device):
+    """Adapt the pretrained encoder and the fitted classifier to the same training fold."""
+    encoder.train().requires_grad_(True)
+    head.train()
+    optimizer = torch.optim.AdamW(
+        [*encoder.parameters(), *head.parameters()],
+        lr=settings["finetune_lr"], weight_decay=settings["weight_decay"],
+    )
+    targets = torch.tensor(labels, dtype=torch.long, device=device)
+    center = torch.as_tensor(mean, device=device)
+    spread = torch.as_tensor(scale, device=device)
+    shuffle = torch.Generator().manual_seed(settings["seed"] + 3001)
+    norms = [module for module in head.modules() if isinstance(module, nn.BatchNorm1d)]
+    for _ in range(settings["finetune_epochs"]):
+        order = torch.randperm(len(targets), generator=shuffle)
+        for batch in order.split(settings["resnet_batch_size"]):
+            for norm in norms:
+                norm.train(len(batch) > 1)
+            rows = batch.to(device)
+            fields = encoder([values.index_select(0, rows) for values in inputs])[:, 1:, :]
+            features = torch.clamp((fields.flatten(1) - center) / spread, -6, 6)
+            optimizer.zero_grad(set_to_none=True)
+            F.cross_entropy(head(features), targets[rows]).backward()
+            optimizer.step()
+    encoder.eval()
+    head.eval()
+
+
 def _training_device(name):
     if name == "auto":
         name = "cuda" if torch.cuda.is_available() else "cpu"
@@ -198,7 +227,9 @@ def fit(X, y, config, model_dir):
         raise ValueError("embedding_dim must be divisible by attention_heads.")
     if not 0 < settings["ema_decay"] < 1 or not 0 <= settings["resnet_dropout"] < 1:
         raise ValueError("Expected 0 < ema_decay < 1 and 0 <= resnet_dropout < 1.")
-    learning_rates = (settings["pretrain_lr"], settings["resnet_lr"])
+    if not isinstance(settings["finetune_epochs"], int) or settings["finetune_epochs"] < 0:
+        raise ValueError("finetune_epochs must be a nonnegative integer.")
+    learning_rates = (settings["pretrain_lr"], settings["resnet_lr"], settings["finetune_lr"])
     penalties = (settings["weight_decay"], settings["variance_weight"])
     if min(learning_rates) <= 0 or min(penalties) < 0:
         raise ValueError("Learning rates must be positive and loss or decay weights nonnegative.")
@@ -230,6 +261,8 @@ def fit(X, y, config, model_dir):
                     chunks.append(fields.cpu().numpy())
                 representations = np.concatenate(chunks, axis=0)
             head, mean, scale = fit_head(representations, labels.astype(np.int64), settings, device)
+            if settings["finetune_epochs"]:
+                _fine_tune(encoder, head, inputs, labels, mean, scale, settings, device)
     finally:
         torch.set_num_threads(old_threads)
         torch.use_deterministic_algorithms(old_determinism, warn_only=old_warn_only)

@@ -1,12 +1,14 @@
 # SHEIN O1 · 爆品早知道
 
-用商品上架时已有的信息预测五档动销潜力，并给出排序分和放行决策。项目比较 XGBoost 和轻量 T-JEPA + 表格 ResNet。两条路线共用特征、时间切分及决策规则，最后选择一个模型交付。
+用商品上架时已有的信息预测五档动销潜力，并给出排序分和放行决策。项目比较 XGBoost 和轻量 T-JEPA + 表格 ResNet。两条路线使用相同的上架时点、时间切分及决策规则，最后选择一个模型交付。XGBoost 调用开源库的 `xgboost.train()`。轻量 T-JEPA 参考论文架构，在本项目中用 PyTorch 从随机权重训练，评测时使用 NumPy 推理。
+
+在 Colab 的「文件 → 上传笔记本」中打开仓库的 `notebooks/colab_experiments.ipynb`，选择 GPU 运行时并依次运行。首次使用可按笔记本提示选择私有仓库的源码 ZIP 和官方 `O1.zip`，也可填写本地或已挂载的私有目录。希望跨会话续跑时，将输出目录指向团队可用的持久存储。
 
 ## 项目入口
 
 | 路径 | 用途 |
 | --- | --- |
-| `main.py` | 训练、时间验证、预测、打包 |
+| `main.py` | 数据质检、调参、验证、训练、预测及源码打包 |
 | `predict.py` | 主办方离线评测入口，从包内加载选定模型 |
 | `src/`、`configs/` | Python 实现和两条路线的训练配置 |
 | `notebooks/colab_experiments.ipynb` | 团队在 Colab 或本地发起实验和比较验证结果 |
@@ -29,20 +31,29 @@ python -m unittest discover -s tests -v
 ## 比较并选择模型
 
 ```bash
+python main.py audit --data-dir data/official --out outputs/data_quality.json
+python main.py tune --data-dir data/official --output-dir outputs
 python main.py validate --model xgboost --data-dir data/official --val-batch B05
-python main.py validate --model tjepa_resnet --data-dir data/official --val-batch B05
+python main.py validate --model tjepa_resnet --data-dir data/official --val-batch B05 --config outputs/tuning/best_config.json
 ```
 
-每条命令在 B01–B04 上拟合，在 B05 上输出预测并运行资料包的官方评分器。比较 `outputs/<模型>/B05/official_report.txt` 中的客观总分和分项。默认配置下本次 CPU 验证的总分为 XGBoost **0.2886**、T-JEPA + 表格 ResNet **0.2061**。同切分的官方类目先验基线为 **0.0222**。以这次结果选择 XGBoost。[技术报告工作稿](docs/technical_report.md) · [评估细节](docs/data_and_evaluation.md)
+调参逐一比较 `configs/tjepa_search.json` 的 16 个候选。每个候选在 B01–B02 上拟合并给 B03 打分，再在 B01–B03 上拟合并给 B04 打分。按两批官方客观总分的均值选出配置，写入 `outputs/tuning/best_config.json`。每折单独保留训练权重、预测和官方报告。可用 `--budget-minutes 10` 设置调参软时限。基线始终完成两折，之后到期只保留进行中的单折和可用缓存，排名只统计已完成两折的候选。B05 比较和全量重训另计。首次跑通流程可给 `tune` 加 `--max-trials 2`。恢复默认试验数后，命令会复用通过校验的已完成试验。
+
+B05 官方客观总分为调优后的 T-JEPA **0.2996**、XGBoost **0.2886**、默认 T-JEPA **0.2061**。本次选择调优后的神经模型。可直接使用 `configs/tjepa_selected.json` 复现本次选择，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
 
 ## 全量训练、公开预测与终评打包
 
 ```bash
-python main.py train --model xgboost --data-dir data/official
-python main.py predict --model-dir outputs/xgboost/full/model --data-dir data/official --out outputs/submission_public.csv
+python main.py train --model tjepa_resnet --data-dir data/official --config configs/tjepa_selected.json
+python main.py predict --model-dir outputs/tjepa_resnet/full/model --data-dir data/official --out outputs/submission_public.csv
 python data/official/validate_submission.py --pred outputs/submission_public.csv --items data/official/test_public.csv
-python main.py package --model-dir outputs/xgboost/full/model --out outputs/team_pkg.zip
+python main.py package --model-dir outputs/tjepa_resnet/full/model --out outputs/team_pkg.zip
+python main.py source --out outputs/review_source.zip
 ```
+
+Notebook 会按当次 B05 实测分数选择胜者并全量重训。
+
+`review_source.zip` 供审查训练、调参和预处理实现，包含 `main.py`、Python 源码、测试、配置、文档及清空输出的笔记本。
 
 全量模型使用 B01–B05。公开 CSV 覆盖 B06 全部商品。终评 ZIP 含根目录 `predict.py`、推理代码、运行说明和对应权重。用主办方脚本组装本地公开数据目录后，可验证打包后的入口与开发入口输出一致。
 

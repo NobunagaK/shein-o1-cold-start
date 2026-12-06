@@ -26,7 +26,10 @@ def train_model(model, data_dir, output_dir, config_path=None, val_batch=None):
         raise ValueError(f"Unknown model: {model!r}")
     data_dir = Path(data_dir)
     train, items = load_split(data_dir, val_batch)
-    schema = fit_schema(train)
+    schema = fit_schema(
+        train, profile=config.get("feature_profile", "base"), min_df=config.get("attr_min_df", 25),
+        max_terms=config.get("attr_max_terms", 140), history_priors=config.get("history_priors", False),
+    )
     features = transform(train, data_dir, schema)
     y = pd.Categorical(train["tier"], categories=TIERS).codes
     if (y < 0).any():

@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import numpy as np
 
 from src.inference import submission_frame
-from src.package import package_model
+import src.package as packaging
+from src.package import package_model, package_source
 
 
 class SubmissionFormatTests(unittest.TestCase):
@@ -50,7 +52,7 @@ class SubmissionPackageTests(unittest.TestCase):
                     with ZipFile(path) as archive:
                         self.assertEqual(set(archive.namelist()), {
                             "RUN.md", "predict.py", "src/__init__.py", "src/features.py",
-                            "src/inference.py", "src/models/__init__.py", "src/models/" + module,
+                            "src/inference.py", "src/history.py", "src/models/__init__.py", "src/models/" + module,
                             "model/manifest.json", "model/features.json", "model/" + weight,
                         })
                         self.assertEqual(archive.read("model/" + weight), b"test content")
@@ -66,3 +68,57 @@ class SubmissionPackageTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 package_model(root, previous)
             self.assertEqual(previous.read_bytes(), b"previous")
+
+
+class ReviewSourceTests(unittest.TestCase):
+    def test_source_includes_training_and_excludes_runtime_artifacts(self):
+        with TemporaryDirectory() as tmp:
+            path = package_source(Path(tmp) / "review_source.zip")
+            with ZipFile(path) as archive:
+                members = set(archive.namelist())
+                required = {
+                    "main.py", "predict.py", "README.md", "src/train.py", "src/models/tjepa.py",
+                    "src/models/neural_inference.py", "src/models/xgboost_model.py",
+                    "src/models/tabular_resnet.py", "src/package.py",
+                    "configs/xgboost.json", "configs/tjepa_resnet.json", "tests/test_submission.py",
+                    "docs/technical_report.md", "docs/data_and_evaluation.md",
+                    "requirements.txt", "requirements-train.txt", "notebooks/colab_experiments.ipynb",
+                }
+                self.assertFalse(required - members, required - members)
+                self.assertFalse(any(name.startswith((".git", "data/", "model/", "outputs/"))
+                                     for name in members))
+                self.assertNotIn("docs/ai_collaboration.md", members)
+
+    def test_source_scrubs_executed_notebook_and_preserves_original(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in packaging.REVIEW_FILES:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            notebook = root / "notebooks/colab_experiments.ipynb"
+            dirty = {
+                "nbformat": 4, "nbformat_minor": 5,
+                "metadata": {"widgets": {"state": "private"}},
+                "cells": [{
+                    "cell_type": "code", "source": ["print(1)"], "execution_count": 99,
+                    "metadata": {"colab": {"base_uri": "private"}}, "outputs": ["private"],
+                }, {
+                    "cell_type": "markdown", "source": ["# Demo"], "metadata": {},
+                    "attachments": {"private.png": "private"},
+                }],
+            }
+            notebook.write_text(json.dumps(dirty), encoding="utf-8")
+            with patch.object(packaging, "PROJECT_ROOT", root):
+                path = package_source(root / "outputs/review.zip")
+                before = path.read_bytes()
+                package_source(path)
+                self.assertEqual(path.read_bytes(), before)
+            with ZipFile(path) as archive:
+                raw = archive.read("notebooks/colab_experiments.ipynb")
+                cells = json.loads(raw)["cells"]
+            self.assertNotIn(b"private", raw)
+            self.assertEqual(cells[0]["outputs"], [])
+            self.assertIsNone(cells[0]["execution_count"])
+            self.assertEqual(cells[0]["source"], ["print(1)"])
+            self.assertEqual(json.loads(notebook.read_text(encoding="utf-8")), dirty)

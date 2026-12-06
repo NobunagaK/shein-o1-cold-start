@@ -20,5 +20,11 @@
   "resnet_lr": 0.001,
   "resnet_threads": 1,
   "weight_decay": 0.01,
-  "inference_batch_size": 128
+  "inference_batch_size": 128,
+  "feature_profile": "base",
+  "finetune_epochs": 0,
+  "finetune_lr": 0.0001,
+  "attr_min_df": 25,
+  "attr_max_terms": 140,
+  "history_priors": false
 }
