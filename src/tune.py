@@ -27,7 +27,7 @@ SOURCES = (
     "models/neural_inference.py", "models/tjepa.py", "models/tabular_resnet.py",
 )
 ARTIFACTS = (
-    "official_report.txt", "predictions.csv", "config.json", "model/manifest.json",
+    "official_report.txt", "predictions.csv", "config.json", "training_metrics.json", "model/manifest.json",
     "model/features.json", "model/tjepa_resnet.npz",
 )
 TOTAL = re.compile(r"^\s*客观总分\s*[:：]\s*([+-]?\d+(?:\.\d+)?)\s*$", re.MULTILINE)

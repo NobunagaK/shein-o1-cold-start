@@ -41,7 +41,12 @@ def train_model(model, data_dir, output_dir, config_path=None, val_batch=None):
         staged = Path(tmp) / "new"
         model_dir = staged / "model"
         model_dir.mkdir(parents=True)
-        fit(features, y, config, model_dir)
+        if model == "tjepa_resnet":
+            metrics = {}
+            fit(features, y, config, model_dir, metrics=metrics)
+            (staged / "training_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+        else:
+            fit(features, y, config, model_dir)
         (model_dir / "features.json").write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
         (model_dir / "manifest.json").write_text(json.dumps({"model": model}), encoding="utf-8")
         (staged / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")

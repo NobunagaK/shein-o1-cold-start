@@ -5,8 +5,10 @@ import copy
 import json
 import math
 import os
+import platform
 import tempfile
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -209,8 +211,8 @@ def _training_device(name):
     return device
 
 
-def fit(X, y, config, model_dir):
-    """Train on this batch of labeled goods and publish all inference assets as a single NPZ."""
+def fit(X, y, config, model_dir, *, metrics=None):
+    """Train the encoder and head, optionally recording resources in the supplied dictionary."""
     defaults = Path(__file__).resolve().parents[2] / "configs" / "tjepa_resnet.json"
     settings = json.loads(defaults.read_text(encoding="utf-8"))
     settings.update(config)
@@ -236,6 +238,11 @@ def fit(X, y, config, model_dir):
     device = _training_device(settings["device"])
     if device.type == "cuda":
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        if metrics is not None:
+            # Start this measurement after any previously queued work on the device.
+            torch.cuda.synchronize(device)
+            torch.cuda.reset_peak_memory_stats(device)
+    started = perf_counter()
     schema = fit_schema(X)
     inputs = [torch.from_numpy(values).to(device) for values in encode_inputs(X, schema)]
     # Isolate the seed and restore caller settings after fitting.
@@ -266,6 +273,24 @@ def fit(X, y, config, model_dir):
     finally:
         torch.set_num_threads(old_threads)
         torch.use_deterministic_algorithms(old_determinism, warn_only=old_warn_only)
+
+    if metrics is not None:
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        elapsed = perf_counter() - started
+        metrics.update(
+            inference_parameters=sum(p.numel() for module in (encoder, head) for p in module.parameters()),
+            training_wall_seconds=elapsed,
+        )
+        if device.type == "cuda":
+            index = device.index if device.index is not None else torch.cuda.current_device()
+            metrics.update(
+                device=f"cuda:{index}",
+                device_name=torch.cuda.get_device_name(device),
+                peak_allocated_vram_bytes=torch.cuda.max_memory_allocated(device),
+            )
+        else:
+            metrics.update(device="cpu", device_name=platform.processor() or platform.machine() or "CPU")
 
     arrays = {"representation_mean": np.asarray(mean), "representation_scale": np.asarray(scale)}
     for prefix, module in (("encoder", encoder), ("head", head)):
