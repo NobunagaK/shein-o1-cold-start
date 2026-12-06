@@ -1,0 +1,12 @@
+{
+  "num_boost_round": 140,
+  "params": {
+    "tree_method": "hist",
+    "eta": 0.045,
+    "max_depth": 4,
+    "max_leaves": 15,
+    "min_child_weight": 10,
+    "reg_lambda": 3.0,
+    "seed": 2026
+  }
+}
