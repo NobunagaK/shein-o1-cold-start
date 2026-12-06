@@ -58,6 +58,18 @@ XGBoost 使用相同的特征、学习率、树深及种子。一次训练 400 �
 
 `outputs/all_ten_model_packages.zip` 包含两组权重。在集合中可用 `xgboost/round_260/team_pkg.zip` 取出最佳树模型，用 `tjepa_resnet/width_16/team_pkg.zip` 取出本轮交付模型。已完成训练时可以直接使用这些包。Colab notebook 可用于复现实验、检查每个阶段的输出，并在选定配置相同时复用已有全量模型。
 
+## 可选研究：MLP 与 FT-Transformer
+
+在 Colab 首个配置单元将 `RUN_CONTROLS` 的默认值改为 `"1"`，或在运行前设置环境变量 `O1_RUN_CONTROLS=1`，即可运行两组五档对照。只做这项研究时，执行配置、资料装载、依赖安装和研究单元即可。命令行用法如下。
+
+```bash
+python main.py controls --model mlp --data-dir data/official --output-dir outputs/control_study
+python main.py controls --model ft_transformer --data-dir data/official --output-dir outputs/control_study
+python -m src.control_archive --study-dir outputs/control_study --out outputs/O1_control_models.zip
+```
+
+每种架构用 B03、B04 的官方总分均值从五档中选一档，同分选较小档。程序先写入该架构的 `selection.json`，再用 B05 检验选中档。最后，各档都用 B01–B05 的 20,000 件商品重训。十个全量研究模型可从 `O1_control_models.zip` 取回。赛事交付继续使用原流程选出的单模型 `team_pkg.zip`。
+
 ## 全量训练、公开预测与终评打包
 
 ```bash

@@ -38,6 +38,12 @@ def main():
                             help="Optional subset of embedding widths (default: all five)")
     bundle = actions.add_parser("bundle", help="Combine the two five-model collections")
     bundle.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    controls = actions.add_parser("controls", help="Run the optional MLP or FT-Transformer control study")
+    controls.add_argument("--model", required=True, choices=("mlp", "ft_transformer"))
+    controls.add_argument("--data-dir", required=True, type=Path)
+    controls.add_argument("--output-dir", type=Path, default=Path("outputs/control_study"))
+    controls.add_argument("--tiers", nargs="+", type=int, choices=range(1, 6), default=(1, 2, 3, 4, 5))
+    controls.add_argument("--stage", choices=("development", "selection", "full", "all"), default="all")
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
@@ -52,6 +58,10 @@ def main():
         from predict import run_prediction
 
         run_prediction(args.data_dir, args.model_dir, args.out)
+    elif args.action == "controls":
+        from src.control_study import run_study
+
+        print(run_study(args.model, args.data_dir, args.output_dir, tiers=args.tiers, stage=args.stage))
     elif args.action == "tune":
         from src.tune import tune
 
