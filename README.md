@@ -38,21 +38,25 @@ python main.py validate --model xgboost --data-dir data/official --val-batch B05
 python main.py validate --model tjepa_resnet --data-dir data/official --val-batch B05 --config outputs/tuning/best_config.json
 ```
 
-XGBoost 从 `configs/xgboost_search.json` 中的 14 个候选选择，结果位于 `outputs/tuning_xgboost/`。原始配置有 140 轮、700 棵树，扩展搜索覆盖 140–400 轮、深度 4–8、每棵 12–48 叶的上限，以及不同采样和正则强度。T-JEPA 在 CPU 搜索中逐一比较 `configs/tjepa_search.json` 的 16 个候选。每个候选在 B01–B02 上拟合并给 B03 打分，再在 B01–B03 上拟合并给 B04 打分。按两批官方客观总分的均值选出配置，写入 `outputs/tuning/best_config.json`。每折单独保留训练权重、预测和官方报告。可用 `--budget-minutes 10` 设置调参软时限。基线始终完成两折，之后到期只保留进行中的单折和可用缓存，排名只统计已完成两折的候选。B05 比较和全量重训另计。首次跑通流程可给 `tune` 加 `--max-trials 2`。恢复默认试验数后，命令会复用通过校验的已完成试验。
+XGBoost 从 `configs/xgboost_search.json` 中的 18 个候选选择（首轮 14 个，加上固定特征与树形设置的 4 个较短轮数），结果位于 `outputs/tuning_xgboost/`。原始配置有 140 轮、700 棵树，扩展搜索覆盖 140–400 轮、深度 4–8、每棵 12–48 叶的上限，以及不同采样和正则强度。T-JEPA 在 CPU 搜索中逐一比较 `configs/tjepa_search.json` 的 16 个候选。每个候选在 B01–B02 上拟合并给 B03 打分，再在 B01–B03 上拟合并给 B04 打分。按两批官方客观总分的均值选出配置，写入 `outputs/tuning/best_config.json`。每折单独保留训练权重、预测和官方报告。可用 `--budget-minutes 10` 设置调参软时限。基线始终完成两折，之后到期只保留进行中的单折和可用缓存，排名只统计已完成两折的候选。B05 比较和全量重训另计。首次跑通流程可给 `tune` 加 `--max-trials 2`。恢复默认试验数后，命令会复用通过校验的已完成试验。
 
 Colab 选择 GPU 运行时后，默认改用 `configs/tjepa_search_gpu.json`。该搜索保留小模型对照，优先测试约 127 万和 189 万参数的候选。默认给 GPU 搜索 30 分钟软预算，可以用 `O1_BUDGET_MINUTES` 调整。`training_metrics.json` 逐折记录实际训练设备、训练秒数、推理参数量和 CUDA 峰值显存；官方 CPU 运行限制单独以预测包复核。
 
-B05 官方客观总分为调优后的 T-JEPA **0.2996**、调优后的 XGBoost **0.2897**。两者默认配置分别为 **0.2061** 和 **0.2886**。本次选择调优后的神经模型。可直接用 `configs/tjepa_selected.json` 与 `configs/xgboost_selected.json` 复现两个获选配置，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
+B03、B04 两折中，XGBoost 的最佳档为 260 轮（均分 **0.27395**），T-JEPA 的最佳档为 97,141 个推理参数（均分 **0.22390**）。按项目原定由 B05 决定交付模型，选择 T-JEPA，得 **0.2996**；260 轮 XGBoost 在同批得 **0.2975**。模型排名随时间批次改变，B06 公开集没有发布标签。可直接用 `configs/tjepa_selected.json` 与 `configs/xgboost_selected.json` 复现两个获选配置，也可在自己的环境重跑搜索。训练配置和两阶段分数见报告。[技术报告工作稿](docs/technical_report.md) · [预处理与时间切分](docs/data_and_evaluation.md)
 
-## 一次训练并保留五档神经模型
+## 保留两个模型家族各五档
 
 ```bash
-python main.py capacity --data-dir data/official --output-dir outputs
+python main.py capacity --model tjepa_resnet --data-dir data/official --output-dir outputs
+python main.py capacity --model xgboost --data-dir data/official --output-dir outputs --config configs/xgboost_selected.json
+python main.py bundle --output-dir outputs
 ```
 
-该命令在 B01–B05 的全部 20,000 件有标签商品上分别训练嵌入宽度 16、32、48、64、96 的五个模型，分别保存完整配置、训练资源记录、特征编码及 CPU 推理权重。每个模型均使用历史先验和 3 轮联合微调。`outputs/capacity/summary.csv` 的 `model_dir` 是相对于该清单目录的路径。重新执行时，已完成的配置经过文件校验后可复用。调参的分钟预算只影响搜索，五档全量训练另计。全部完成后，`outputs/capacity/all_five_packages.zip` 内按宽度保存五个可独立运行的 CPU 推理包、对应训练配置和资源实测记录，可一次下载。官方终评使用单个胜出模型的 `team_pkg.zip`。
+T-JEPA 命令在 B01–B05 的全部 20,000 件有标签商品上分别训练嵌入宽度 16、32、48、64、96 的五个模型，分别保存完整配置、训练资源记录、特征编码及 CPU 推理权重。每个模型均使用历史先验和 3 轮联合微调。`outputs/capacity/summary.csv` 的 `model_dir` 是相对于该清单目录的路径。重新执行时，已完成的配置经过文件校验后可复用。调参的分钟预算只影响搜索，五档全量训练另计。全部完成后，`outputs/capacity/all_five_packages.zip` 内按宽度保存五个可独立运行的 CPU 推理包、对应训练配置和资源实测记录，可一次下载。合集中的 `width_96/team_pkg.zip` 可独立解压，按包内 `RUN.md` 预测，其余档位的用法相同。官方终评使用单个胜出模型的 `team_pkg.zip`。
 
-Colab 工作流默认在单个运行时依次训练这五档。完成后，如果最终选中的配置对应其中一个模型，就直接打包它。全量权重与历史统计保存在团队获准使用的输出目录。
+XGBoost 使用相同的特征、学习率、树深及种子。一次训练 400 轮，从中导出第 140、200、260、320、400 轮的模型，每多一轮增加五棵树。单独训练到相同轮数可复现相同的树和概率。树模型的清单位于 `outputs/tree_capacity/summary.csv`，家族包为 `outputs/tree_capacity/all_five_tree_packages.zip`。
+
+`outputs/all_ten_model_packages.zip` 包含两组权重。在集合中可用 `xgboost/round_260/team_pkg.zip` 取出最佳树模型，用 `tjepa_resnet/width_16/team_pkg.zip` 取出本轮交付模型。已完成训练时可以直接使用这些包。Colab notebook 可用于复现实验、检查每个阶段的输出，并在选定配置相同时复用已有全量模型。
 
 ## 全量训练、公开预测与终评打包
 

@@ -13,7 +13,10 @@ import numpy as np
 
 from src.inference import submission_frame
 import src.package as packaging
-from src.package import package_capacities, package_model, package_source
+from src.package import (
+    package_capacities, package_capacity_collection, package_model, package_source,
+    package_tree_capacities,
+)
 
 
 class SubmissionFormatTests(unittest.TestCase):
@@ -193,3 +196,62 @@ class CapacityPackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package_capacities(self.summary, self.archive)
         self.assertEqual(self.archive.read_bytes(), b"previous successful archive")
+
+    def tree_summary(self):
+        from src.tree_capacity import COLUMNS, ROUNDS
+
+        root = self.root / "tree_capacity"
+        root.mkdir()
+        rows = []
+        for rounds in ROUNDS:
+            run = root / f"round_{rounds}"
+            model = run / "model"
+            model.mkdir(parents=True)
+            metrics = dict(rounds=rounds, trees=rounds * 5, leaves=rounds * 15, splits=rounds * 10)
+            rows.append(dict(metrics, status="ok", model_dir=model.relative_to(root).as_posix()))
+            (model / "manifest.json").write_text('{"model":"xgboost"}')
+            (model / "features.json").write_text("{}")
+            (model / "xgboost.ubj").write_bytes(f"weights-{rounds}".encode())
+            (run / "config.json").write_text(json.dumps({"num_boost_round": rounds}))
+            (run / "training_metrics.json").write_text(json.dumps(metrics))
+        summary = root / "summary.csv"
+        with summary.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+        return summary
+
+    def test_ten_models_keep_separate_summaries_and_direct_weights(self):
+        self.write_rows(self.rows)
+        neural_zip = package_capacities(self.summary, self.archive)
+        tree_summary = self.tree_summary()
+        tree_zip = package_tree_capacities(tree_summary, self.root / "trees.zip")
+        collection = package_capacity_collection(neural_zip, tree_zip, self.root / "all.zip")
+        with ZipFile(collection) as combined:
+            self.assertEqual(len(combined.namelist()), 32)
+            for family, bundle in (("tjepa_resnet", neural_zip), ("xgboost", tree_zip)):
+                with ZipFile(bundle) as original:
+                    for name in original.namelist():
+                        self.assertEqual(combined.read(f"{family}/{name}"), original.read(name))
+            self.assertEqual(combined.read("xgboost/summary.csv"), tree_summary.read_bytes())
+            for rounds in (140, 200, 260, 320, 400):
+                member = f"xgboost/round_{rounds}/team_pkg.zip"
+                with ZipFile(io.BytesIO(combined.read(member))) as team:
+                    self.assertIn("predict.py", team.namelist())
+                    self.assertEqual(team.read("model/xgboost.ubj"), f"weights-{rounds}".encode())
+
+        previous = collection.read_bytes()
+        with ZipFile(tree_zip, "a") as extra:
+            extra.writestr("train.csv", "not a submission file")
+        with self.assertRaises(ValueError):
+            package_capacity_collection(neural_zip, tree_zip, collection)
+        self.assertEqual(collection.read_bytes(), previous)
+
+    def test_tree_counts_must_match_summary(self):
+        summary = self.tree_summary()
+        metrics = summary.parent / "round_400" / "training_metrics.json"
+        data = json.loads(metrics.read_text())
+        metrics.write_text(json.dumps(dict(data, trees=1995)))
+        with self.assertRaisesRegex(ValueError, "Tree counts"):
+            package_tree_capacities(summary, self.archive)
+        self.assertFalse(self.archive.exists())

@@ -1,5 +1,12 @@
 [
   {"name": "default", "params": {}},
+  {
+    "name": "history_context_shallow_260",
+    "params": {
+      "history_priors": true, "feature_profile": "listing_context", "num_boost_round": 260,
+      "params": {"eta": 0.025, "max_depth": 4, "max_leaves": 12, "min_child_weight": 16, "reg_lambda": 5}
+    }
+  },
   {"name": "rolling_history", "params": {"history_priors": true}},
   {"name": "listing_context", "params": {"feature_profile": "listing_context"}},
   {"name": "history_context", "params": {"history_priors": true, "feature_profile": "listing_context"}},
@@ -56,6 +63,27 @@
     "params": {
       "history_priors": true, "feature_profile": "listing_context", "attr_min_df": 5, "attr_max_terms": 512, "num_boost_round": 260,
       "params": {"grow_policy": "lossguide", "eta": 0.035, "max_depth": 8, "max_leaves": 48, "min_child_weight": 18, "subsample": 0.85, "colsample_bytree": 0.75, "reg_alpha": 0.5, "reg_lambda": 8}
+    }
+  },
+  {
+    "name": "history_context_shallow_140",
+    "params": {
+      "history_priors": true, "feature_profile": "listing_context", "num_boost_round": 140,
+      "params": {"eta": 0.025, "max_depth": 4, "max_leaves": 12, "min_child_weight": 16, "reg_lambda": 5}
+    }
+  },
+  {
+    "name": "history_context_shallow_200",
+    "params": {
+      "history_priors": true, "feature_profile": "listing_context", "num_boost_round": 200,
+      "params": {"eta": 0.025, "max_depth": 4, "max_leaves": 12, "min_child_weight": 16, "reg_lambda": 5}
+    }
+  },
+  {
+    "name": "history_context_shallow_320",
+    "params": {
+      "history_priors": true, "feature_profile": "listing_context", "num_boost_round": 320,
+      "params": {"eta": 0.025, "max_depth": 4, "max_leaves": 12, "min_child_weight": 16, "reg_lambda": 5}
     }
   }
 ]

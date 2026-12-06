@@ -29,11 +29,15 @@ def main():
     search.add_argument("--search", type=Path)
     search.add_argument("--max-trials", type=int)
     search.add_argument("--budget-minutes", type=float, help="Soft wall-clock budget for the search")
-    capacities = actions.add_parser("capacity", help="Train and retain all five full-data T-JEPA capacities")
+    capacities = actions.add_parser("capacity", help="Train and retain five full-data model sizes")
+    capacities.add_argument("--model", choices=("tjepa_resnet", "xgboost"), default="tjepa_resnet")
     capacities.add_argument("--data-dir", required=True, type=Path)
     capacities.add_argument("--output-dir", type=Path, default=Path("outputs"))
+    capacities.add_argument("--config", type=Path, help="Fixed XGBoost configuration for the round comparison")
     capacities.add_argument("--widths", nargs="+", type=int, choices=(16, 32, 48, 64, 96),
                             help="Optional subset of embedding widths (default: all five)")
+    bundle = actions.add_parser("bundle", help="Combine the two five-model collections")
+    bundle.add_argument("--output-dir", type=Path, default=Path("outputs"))
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
@@ -59,15 +63,34 @@ def main():
         from src.package import package_source
 
         print(package_source(args.out))
+    elif args.action == "capacity" and args.model == "xgboost":
+        from src.package import package_tree_capacities
+        from src.tree_capacity import train_tree_capacities
+
+        if args.widths is not None:
+            parser.error("--widths is supported only for T-JEPA")
+        summary = train_tree_capacities(args.data_dir, args.output_dir, args.config)
+        print(summary)
+        print(package_tree_capacities(summary, summary.parent / "all_five_tree_packages.zip"))
     elif args.action == "capacity":
         from src.capacity import train_capacities
 
+        if args.config is not None:
+            parser.error("--config in the capacity command is supported only for XGBoost")
         summary = train_capacities(args.data_dir, args.output_dir, args.widths)
         print(summary)
         if args.widths is None or set(args.widths) == {16, 32, 48, 64, 96}:
             from src.package import package_capacities
 
             print(package_capacities(summary, summary.parent / "all_five_packages.zip"))
+    elif args.action == "bundle":
+        from src.package import package_capacity_collection
+
+        print(package_capacity_collection(
+            args.output_dir / "capacity" / "all_five_packages.zip",
+            args.output_dir / "tree_capacity" / "all_five_tree_packages.zip",
+            args.output_dir / "all_ten_model_packages.zip",
+        ))
     elif args.action == "audit":
         from src.audit import audit
 
