@@ -44,6 +44,9 @@ def main():
     controls.add_argument("--output-dir", type=Path, default=Path("outputs/control_study"))
     controls.add_argument("--tiers", nargs="+", type=int, choices=range(1, 6), default=(1, 2, 3, 4, 5))
     controls.add_argument("--stage", choices=("development", "selection", "full", "all"), default="all")
+    review = actions.add_parser("review-b05", help="Score all five fixed capacities of each family on B05")
+    review.add_argument("--data-dir", required=True, type=Path)
+    review.add_argument("--output-dir", required=True, type=Path, help="New directory for retrospective results")
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
@@ -62,6 +65,10 @@ def main():
         from src.control_study import run_study
 
         print(run_study(args.model, args.data_dir, args.output_dir, tiers=args.tiers, stage=args.stage))
+    elif args.action == "review-b05":
+        from src.b05_review import review_b05
+
+        print(review_b05(args.data_dir, args.output_dir))
     elif args.action == "tune":
         from src.tune import tune
 

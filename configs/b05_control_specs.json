@@ -1,0 +1,16 @@
+{
+  "mlp": [
+    {"dropout": 0.1, "embedding_dim": 16, "hidden_width": 144},
+    {"dropout": 0.1, "embedding_dim": 16, "hidden_width": 324},
+    {"dropout": 0.1, "embedding_dim": 16, "hidden_width": 503},
+    {"dropout": 0.1, "embedding_dim": 16, "hidden_width": 942},
+    {"dropout": 0.1, "embedding_dim": 16, "hidden_width": 1189}
+  ],
+  "ft_transformer": [
+    {"depth": 2, "ffn_hidden": 72, "heads": 4, "width": 40},
+    {"depth": 2, "ffn_hidden": 136, "heads": 4, "width": 80},
+    {"depth": 2, "ffn_hidden": 208, "heads": 4, "width": 120},
+    {"depth": 2, "ffn_hidden": 416, "heads": 4, "width": 216},
+    {"depth": 2, "ffn_hidden": 520, "heads": 4, "width": 272}
+  ]
+}

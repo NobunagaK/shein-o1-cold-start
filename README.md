@@ -70,6 +70,16 @@ python -m src.control_archive --study-dir outputs/control_study --out outputs/O1
 
 每种架构用 B03、B04 的官方总分均值从五档中选一档，同分选较小档。程序先写入该架构的 `selection.json`，再用 B05 检验选中档。最后，各档都用 B01–B05 的 20,000 件商品重训。十个全量研究模型可从 `O1_control_models.zip` 取回。赛事交付继续使用原流程选出的单模型 `team_pkg.zip`。
 
+### 复现四个家族全部五档的 B05 回顾评估
+
+在已安装训练依赖的环境中运行下面的命令。请指定一个新的输出目录。命令使用 CPU 复现原实验，每档在 B01–B04 上拟合后，用官方评分器计算 B05 得分。
+
+```bash
+CUDA_VISIBLE_DEVICES="" python main.py review-b05 --data-dir data/official --output-dir outputs/b05_review
+```
+
+XGBoost 共训练 400 轮，并评估 140、200、260、320、400 轮的前缀。T-JEPA 使用原五种嵌入宽度，MLP 和 FT-Transformer 使用 B03、B04 实验时已确定的架构。运行后，`outputs/b05_review/summary.csv` 列出 20 个官方客观总分及各档完整评分报告的相对路径。该命令独立记录回顾结果，原比赛选型由 `controls` 和调参流程生成。
+
 ## 全量训练、公开预测与终评打包
 
 ```bash
