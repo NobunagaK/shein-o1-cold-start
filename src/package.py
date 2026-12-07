@@ -24,7 +24,7 @@ MODEL_FILES = {
 }
 REVIEW_FILES = (
     "main.py", "predict.py", "README.md", "requirements.txt", "requirements-train.txt",
-    "docs/data_and_evaluation.md", "docs/technical_report.md", "docs/run_prediction.md",
+    "docs/data_and_evaluation.md", "docs/technical_report.md", "docs/run_prediction.md", "docs/run_ordinal_prediction.md",
     "notebooks/colab_experiments.ipynb",
 )
 REVIEW_PATTERNS = ("src/*.py", "src/models/*.py", "tests/test_*.py", "configs/*.json")
@@ -36,6 +36,8 @@ def package_model(model_dir, output_zip):
     output_zip = Path(output_zip)
     manifest = model_dir / "manifest.json"
     model = json.loads(manifest.read_text(encoding="utf-8"))["model"]
+    if model == "ordinal_lightgbm":
+        return _package_ordinal_model(model_dir, output_zip)
     if model not in MODEL_FILES:
         raise ValueError(f"Unknown model in manifest: {model!r}")
 
@@ -69,6 +71,33 @@ def package_model(model_dir, output_zip):
                     content = source.read_bytes()
                     archive.writestr(info, content + recipe_note if member == "RUN.md" else content,
                                      compress_type=ZIP_DEFLATED)
+        staged.replace(output_zip)
+    return output_zip
+
+
+def _package_ordinal_model(model_dir, output_zip):
+    """Ship the same ordinal implementation as the experiment, with four fitted boosters."""
+    manifest = json.loads((model_dir / "manifest.json").read_text(encoding="utf-8"))
+    files = [(PROJECT_ROOT / "src/ordinal_entry.py", "predict.py")]
+    for name in ("src/__init__.py", "src/models/__init__.py", "src/models/ordinal_model.py"):
+        files.append((PROJECT_ROOT / name, name))
+    weights = [f"threshold_{n}.txt" for n in range(1, 5)]
+    for name in ("manifest.json", "features.json", *weights):
+        files.append((model_dir / name, "model/" + name))
+    files.append((PROJECT_ROOT / "docs/run_ordinal_prediction.md", "RUN.md"))
+    output_zip.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output_zip.parent) as tmp:
+        staged = Path(tmp) / "team_pkg.zip"
+        with ZipFile(staged, "w") as archive:
+            for source, name in files:
+                member = ZipInfo(name)
+                member.create_system = 3
+                member.external_attr = 0o100644 << 16
+                content = source.read_bytes()
+                if name == "RUN.md" and manifest.get("num_boost_round") == 320:
+                    content += ("\n本包每个阈值使用 320 轮，共 1,280 棵树。"
+                                "项目原开发折锁定 400 轮，最终在回看 B05 后指定采用 320 轮。\n").encode("utf-8")
+                archive.writestr(member, content, compress_type=ZIP_DEFLATED)
         staged.replace(output_zip)
     return output_zip
 

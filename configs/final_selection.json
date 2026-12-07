@@ -1,11 +1,23 @@
 {
+  "B05_used_to_select_final_capacity": true,
+  "development_locked_winner": {
+    "B03": "0.2415",
+    "B04": "0.2308",
+    "B05": "0.3121",
+    "capacity": 400,
+    "development_mean": "0.23615",
+    "family": "ordinal_lightgbm"
+  },
+  "development_selected_rounds": 400,
   "family_tie_order": [
     "xgboost",
     "no_pretrain",
     "tjepa_resnet",
     "mlp",
-    "ft_transformer"
+    "ft_transformer",
+    "ordinal_lightgbm"
   ],
+  "finalist_scope": "Six family capacities selected on B03/B04",
   "finalists": [
     {
       "B03": "0.2636",
@@ -46,40 +58,95 @@
       "capacity": 4,
       "development_mean": "0.20295",
       "family": "ft_transformer"
+    },
+    {
+      "B03": "0.2415",
+      "B04": "0.2308",
+      "B05": "0.3121",
+      "capacity": 400,
+      "development_mean": "0.23615",
+      "family": "ordinal_lightgbm"
     }
   ],
-  "model": "tjepa_resnet",
-  "selected_capacity": 16,
+  "model": "ordinal_lightgbm",
+  "ordinal_b05_comparison": [
+    {
+      "B03": "0.2231",
+      "B04": "0.2481",
+      "B05": "0.3217",
+      "capacity": 140,
+      "development_mean": "0.23560",
+      "family": "ordinal_lightgbm"
+    },
+    {
+      "B03": "0.2169",
+      "B04": "0.2340",
+      "B05": "0.3238",
+      "capacity": 200,
+      "development_mean": "0.22545",
+      "family": "ordinal_lightgbm"
+    },
+    {
+      "B03": "0.2304",
+      "B04": "0.2254",
+      "B05": "0.3261",
+      "capacity": 260,
+      "development_mean": "0.22790",
+      "family": "ordinal_lightgbm"
+    },
+    {
+      "B03": "0.2302",
+      "B04": "0.2267",
+      "B05": "0.3285",
+      "capacity": 320,
+      "development_mean": "0.22845",
+      "family": "ordinal_lightgbm"
+    },
+    {
+      "B03": "0.2415",
+      "B04": "0.2308",
+      "B05": "0.3121",
+      "capacity": 400,
+      "development_mean": "0.23615",
+      "family": "ordinal_lightgbm"
+    }
+  ],
+  "selected_capacity": 320,
   "selected_config": {
-    "attention_heads": 2,
-    "attr_max_terms": 140,
-    "attr_min_df": 25,
-    "device": "auto",
-    "ema_decay": 0.99,
-    "embedding_dim": 16,
-    "encoder_blocks": 2,
-    "feature_profile": "base",
-    "finetune_epochs": 3,
-    "finetune_lr": 0.0001,
-    "history_priors": true,
-    "inference_batch_size": 128,
-    "mask_fields": 7,
-    "pretrain_batch_size": 256,
-    "pretrain_epochs": 0,
-    "pretrain_lr": 0.001,
-    "pretrain_threads": 2,
-    "resnet_batch_size": 256,
-    "resnet_blocks": 2,
-    "resnet_dropout": 0.1,
-    "resnet_epochs": 12,
-    "resnet_hidden": 96,
-    "resnet_lr": 0.001,
-    "resnet_threads": 1,
-    "resnet_width": 64,
-    "seed": 2026,
-    "variance_weight": 0.05,
-    "weight_decay": 0.01
+    "history_priors": false,
+    "max_attribute_terms": 140,
+    "min_df": 25,
+    "model": "ordinal_lightgbm",
+    "num_boost_round": 320,
+    "num_thresholds": 4,
+    "params": {
+      "deterministic": true,
+      "force_col_wise": true,
+      "lambda_l2": 3.0,
+      "learning_rate": 0.045,
+      "min_data_in_leaf": 50,
+      "num_leaves": 15,
+      "num_threads": 1,
+      "objective": "binary",
+      "seed": 2026,
+      "verbosity": -1
+    },
+    "thresholds": [
+      "C",
+      "B",
+      "A",
+      "S"
+    ]
   },
   "selected_config_file": "configs/final_selected.json",
-  "selected_family": "no_pretrain"
+  "selected_family": "ordinal_lightgbm",
+  "selected_metrics": {
+    "B03": "0.2302",
+    "B04": "0.2267",
+    "B05": "0.3285",
+    "capacity": 320,
+    "development_mean": "0.22845",
+    "family": "ordinal_lightgbm"
+  },
+  "selection_basis": "explicit_posthoc_B05_choice"
 }

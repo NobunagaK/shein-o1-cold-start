@@ -1,6 +1,6 @@
 # SHEIN O1 · 爆品早知道
 
-用商品上架时已有的信息预测五档动销潜力，并给出排序分和放行决策。项目在相同上架时点、时间切分及决策规则下比较五条路线，包括 XGBoost、MLP、FT-Transformer，以及同一字段编码器与表格 ResNet 有无 JEPA 预训练的两种配方。最终只交付一个模型。XGBoost 调用开源库的 `xgboost.train()`。轻量 T-JEPA 参考论文架构，在本项目中用 PyTorch 从随机权重训练，评测时使用 NumPy 推理。
+用商品上架时已有的信息预测五档动销潜力，并给出排序分和放行决策。项目在相同上架时点、时间切分及决策规则下比较六条路线，包括序数 LightGBM、XGBoost、MLP、FT-Transformer，以及同一字段编码器与表格 ResNet 有无 JEPA 预训练的两种配方。最终只交付一个模型。XGBoost 调用开源库的 `xgboost.train()`。轻量 T-JEPA 参考论文架构，在本项目中用 PyTorch 从随机权重训练，评测时使用 NumPy 推理。正式获选的序数 LightGBM 使用四个累积等级分类器，训练和推理均可在 CPU 上运行。
 
 在 Colab 的「文件 → 上传笔记本」中打开仓库的 `notebooks/colab_experiments.ipynb`，选择 GPU 运行时并依次运行。首次使用可按笔记本提示选择私有仓库的源码 ZIP 和官方 `O1.zip`，也可填写本地或已挂载的私有目录。希望跨会话续跑时，将输出目录指向团队可用的持久存储。
 
@@ -68,7 +68,7 @@ python main.py controls --model ft_transformer --data-dir data/official --output
 python -m src.control_archive --study-dir outputs/control_study --out outputs/O1_control_models.zip
 ```
 
-每种架构用 B03、B04 的官方总分均值从五档中选一档，同分选较小档。程序先写入该架构的 `selection.json`，再用 B05 检验选中档。最后，各档都用 B01–B05 的 20,000 件商品重训。十个全量研究模型可从 `O1_control_models.zip` 取回。正式交付使用下文五路线选型生成的 `team_pkg.zip`。
+每种架构用 B03、B04 的官方总分均值从五档中选一档，同分选较小档。程序先写入该架构的 `selection.json`，再用 B05 检验选中档。最后，各档都用 B01–B05 的 20,000 件商品重训。十个全量研究模型可从 `O1_control_models.zip` 取回。正式交付使用下文六路线选型生成的 `team_pkg.zip`。
 
 ### 复现四个家族全部五档的 B05 回顾评估
 
@@ -80,7 +80,7 @@ CUDA_VISIBLE_DEVICES="" python main.py review-b05 --data-dir data/official --out
 
 XGBoost 共训练 400 轮，并评估 140、200、260、320、400 轮的前缀。T-JEPA 使用原五种嵌入宽度，MLP 和 FT-Transformer 使用 B03、B04 实验时已确定的架构。运行后，`outputs/b05_review/summary.csv` 列出 20 个官方客观总分及各档完整评分报告的相对路径。该目录保留原四家族回顾结果。
 
-## 五档预训练消融与最终选型
+## 五档预训练消融与前五个家族的选型
 
 相同宽度下，共用相同架构、特征、种子、12 轮分类头训练和 3 轮联合微调。零轮配置直接从同种子编码器开始训练，六轮配置先进行 JEPA 掩码预训练。下面的命令会重跑这两种配方的五档，分别记录 B03/B04/B05 预测、官方分数、全量权重和 B06 预测。训练较久，可以使用同一专用输出目录续跑。其他三条路线的官方得分取自 `configs/pretraining_references.json`，程序会核对相同的官方数据和评分器。
 
@@ -88,31 +88,43 @@ XGBoost 共训练 400 轮，并评估 140、200、260、320、400 轮的前缀�
 CUDA_VISIBLE_DEVICES="" python main.py pretrain-study --data-dir data/official --output-dir outputs/pretraining_comparison
 ```
 
-各家族先按 B03、B04 等权均分选档，同分时取小档。五个入选档再按 B05 官方分、开发均分排序。若两者均相同，依次优先 XGBoost、零轮编码器、六轮编码器、MLP、FT-Transformer。`summary.csv` 展示全部 25 档，`selection.json` 记录五个入选档及最终选择，`selected_config.json` 是此次重跑的获选配置。已发布实验的五路线选型记录和最终配置在仓库的 `configs/final_selection.json` 与 `configs/final_selected.json` 中。
+各家族先按 B03、B04 等权均分选档，同分时取小档。五个入选档再按 B05 官方分、开发均分排序。若两者均相同，依次优先 XGBoost、零轮编码器、六轮编码器、MLP、FT-Transformer。`summary.csv` 展示全部 25 档，`selection.json` 记录五个入选档及最终选择，`selected_config.json` 是此次重跑的获选配置。原五路线的选型记录和获选配置保存在 `configs/five_family_selection.json` 与 `configs/five_family_selected.json`。
 
-这次选中的配置为宽度 16、97,141 个推理参数的零预训练编码器与表格 ResNet。它的开发均分是 **0.23740**，B05 得分是 **0.3086**。六轮预训练的入选档同为宽度 16，对应得分为 0.22390 和 0.2996。
+这五条路线中选中的配置为宽度 16、97,141 个推理参数的零预训练编码器与表格 ResNet。它的开发均分是 **0.23740**，B05 得分是 **0.3086**。六轮预训练的入选档同为宽度 16，对应得分为 0.22390 和 0.2996。
+
+## 序数 LightGBM 第六家族及最终选型
+
+使用官方 LightGBM 4.5.0 训练四个二元模型，分别估计商品等级至少达到 C、B、A、S 的概率。每个模型最多训练 400 轮，各保留 140、200、260、320、400 轮的前缀。在新的输出目录执行以下命令，可得到第六家族五档 B03、B04、B05 官方评分和全量训练的 B06 预测，再与原五家族比较。若已重跑上节研究，可追加 `--five-family-selection outputs/pretraining_comparison/selection.json` 使用当次前五家族的结果。
+
+```bash
+python main.py ordinal-study --data-dir data/official --output-dir outputs/ordinal_study
+```
+
+开发折先锁档，保留原始研究结论。`outputs/ordinal_study/selection.json` 记录 B03、B04 的最高均分 **0.23615**，对应 400 轮。`six_family_development_selection.json` 记录这档和另五个家族各自开发胜档的 B05 比较。400 轮得 **0.3121**，在六个锁定档中排第一。`summary.csv` 列出全部序数档结果。
+
+最终交付按回看 B05 后指定的 **320 轮**。该档在 B03 得 0.2302，在 B04 得 0.2267，两折均分 **0.22845**，B05 得 **0.3285**。B05 参与了这次容量选择，其分数属于本地回顾结果。运行命令会把最终选择、五档 B05、原 400 轮锁定结果写入 `six_family_selection.json`，并导出 320 轮的 `selected_config.json`。项目自带同样的最终配置和记录。[320 轮配置](configs/final_selected.json) · [最终选择依据](configs/final_selection.json) · [开发折锁定的六家族比较](configs/six_family_development_selection.json)
 
 ## 全量训练、公开预测与终评打包
 
 ```bash
-CUDA_VISIBLE_DEVICES="" python main.py train --model tjepa_resnet --data-dir data/official --config configs/final_selected.json --output-dir outputs/final
-python main.py predict --model-dir outputs/final/tjepa_resnet/full/model --data-dir data/official --out outputs/submission_public.csv
-python data/official/validate_submission.py --pred outputs/submission_public.csv --items data/official/test_public.csv
-python main.py package --model-dir outputs/final/tjepa_resnet/full/model --out outputs/team_pkg.zip
+python main.py train --model ordinal_lightgbm --data-dir data/official --config configs/final_selected.json --output-dir outputs/final
+python main.py predict --model-dir outputs/final/ordinal_lightgbm/full/model --data-dir data/official --out outputs/submission_public_local.csv
+python data/official/validate_submission.py --pred outputs/submission_public_local.csv --items data/official/test_public.csv
+python main.py package --model-dir outputs/final/ordinal_lightgbm/full/model --out outputs/team_pkg.zip
 python main.py source --out outputs/review_source.zip
 ```
 
-Colab 默认读取已发布的五路线选型记录，在 CPU 上复现获选配置。设置 `O1_RUN_PRETRAIN_STUDY=1` 可重做配对实验并打包此次选出的模型。
+Colab 默认读取最终配置，在 CPU 上重训并打包 320 轮序数 LightGBM。每个阈值训练 320 轮，四个阈值共 1,280 棵树。设置 `O1_RUN_ORDINAL_STUDY=1` 可重做序数五档和两份选型记录。设置 `O1_RUN_PRETRAIN_STUDY=1` 可先重做预训练配对，再加入序数模型比较。
 
-`review_source.zip` 供审查训练、调参和预处理实现，包含 `main.py`、Python 源码、测试、配置、文档及清空输出的笔记本。
-
-全量模型使用 B01–B05。公开 CSV 覆盖 B06 全部商品。终评 ZIP 含根目录 `predict.py`、推理代码、运行说明和对应权重。用主办方脚本组装本地公开数据目录后，可验证打包后的入口与开发入口输出一致。
+`review_source.zip` 包含训练、预测、调参与预处理的 Python 源码，以及测试、配置、文档和清空输出的笔记本。全量训练使用 B01–B05 的 20,000 件商品。下面两条预测路径可在同一运行环境逐字节比较。
 
 ```bash
 python data/official/make_local_datadir.py --src data/official --mode public --out outputs/public_data
 python -m zipfile -e outputs/team_pkg.zip outputs/team_pkg
 python outputs/team_pkg/predict.py --data-dir outputs/public_data --out outputs/package_predictions.csv
-cmp outputs/submission_public.csv outputs/package_predictions.csv
+cmp outputs/submission_public_local.csv outputs/package_predictions.csv
 ```
+
+正式 `submission_public.csv` 采用在 Python 3.9.6、LightGBM 4.5.0、glibc 2.28 的单核离线容器中运行打包入口的输出。两个独立容器生成了相同的 3,000 行，SHA-256 为 `b62b91ac8abed79cd5988fe88b3a1c10285b0ffcebce5431266b09719575e464`。在原研究宿主独立训练 320 轮可逐字节复现旧档的全部树和预测。四份权重文件只在训练轮数元数据上有区别，原研究从 400 轮截取前 320 轮，独立训练直接拟合 320 轮。宿主 CSV 的 SHA-256 为 `2f1ec83c4f0b0ee29a509306a558dd3bec435f1b9818495699be5fa67a736dde`。系统数学库舍入差异使一个分值的十进制表示相差 0.00000000000000003。两份预测的商品排序和放行决策全部一致。
 
 正式提交还需要 PDF 方案报告和按官方模板填写的 AI 协作记录。仓库里的两份 Markdown 是工作稿，团队需补全真实分工、工时、核验记录及最终版本。仓库中的 `docs/ai_collaboration.md` 供团队单独填写。[官网提交清单](https://careers.shein.cn/ai-challenge#rules)

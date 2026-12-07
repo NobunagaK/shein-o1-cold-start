@@ -1,6 +1,7 @@
 """Develop, validate and package an O1 cold-start model."""
 
 import argparse
+import json
 from pathlib import Path
 
 
@@ -9,7 +10,7 @@ def main():
     actions = parser.add_subparsers(dest="action", required=True)
     for name in ("train", "validate"):
         action = actions.add_parser(name)
-        action.add_argument("--model", required=True, choices=("xgboost", "tjepa_resnet"))
+        action.add_argument("--model", required=True, choices=("xgboost", "tjepa_resnet", "ordinal_lightgbm"))
         action.add_argument("--data-dir", required=True, type=Path)
         action.add_argument("--output-dir", type=Path, default=Path("outputs"))
         action.add_argument("--config", type=Path)
@@ -50,20 +51,34 @@ def main():
     paired = actions.add_parser("pretrain-study", help="Compare five paired encoder sizes and select the final recipe")
     paired.add_argument("--data-dir", required=True, type=Path)
     paired.add_argument("--output-dir", type=Path, default=Path("outputs/pretraining_comparison"))
+    ordinal = actions.add_parser("ordinal-study", help="Train and evaluate five fixed ordinal LightGBM capacities")
+    ordinal.add_argument("--data-dir", required=True, type=Path)
+    ordinal.add_argument("--output-dir", required=True, type=Path)
+    ordinal.add_argument("--five-family-selection", type=Path, help="Optional result from a fresh five-family pretrain-study")
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
     check.add_argument("--data-dir", required=True, type=Path)
     check.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    if args.action in ("train", "validate"):
+    if args.action in ("train", "validate") and args.model == "ordinal_lightgbm":
+        from src.ordinal_release import fit_selected
+
+        print(fit_selected(args.data_dir, args.output_dir, args.config, getattr(args, "val_batch", None)))
+    elif args.action in ("train", "validate"):
         from src.train import train_model
 
         print(train_model(args.model, args.data_dir, args.output_dir, args.config, getattr(args, "val_batch", None)))
     elif args.action == "predict":
-        from predict import run_prediction
+        manifest = json.loads((args.model_dir / "manifest.json").read_text(encoding="utf-8"))
+        if manifest["model"] == "ordinal_lightgbm":
+            from src.ordinal_entry import run_prediction
 
-        run_prediction(args.data_dir, args.model_dir, args.out)
+            run_prediction(args.data_dir, args.model_dir, args.out, public_fallback=True)
+        else:
+            from predict import run_prediction
+
+            run_prediction(args.data_dir, args.model_dir, args.out)
     elif args.action == "controls":
         from src.control_study import run_study
 
@@ -76,6 +91,12 @@ def main():
         from src.pretraining_study import run_study
 
         print(run_study(args.data_dir, args.output_dir))
+    elif args.action == "ordinal-study":
+        from src.ordinal_release import compare_six
+        from src.ordinal_study import run_study
+
+        run_study(args.data_dir, args.output_dir)
+        print(compare_six(args.output_dir, args.five_family_selection))
     elif args.action == "tune":
         from src.tune import tune
 
