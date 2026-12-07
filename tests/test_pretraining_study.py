@@ -9,14 +9,14 @@ from src import pretraining_study as study
 
 class PretrainingStudyTest(unittest.TestCase):
     def test_published_recipe_matches_selection_record(self):
-        published = study._read(study.CONFIG_DIR / "final_selection.json")
+        published = study._read(study.CONFIG_DIR / "five_family_selection.json")
         winner = min(published["finalists"], key=lambda r: (-float(r["B05"]), -float(r["development_mean"]),
                                                             study.FAMILY_ORDER.index(r["family"])))
         self.assertEqual((winner["family"], winner["capacity"]),
                          (published["selected_family"], published["selected_capacity"]))
         recipe = study.paired_configs()[winner["family"]][winner["capacity"]]
         self.assertEqual(published["selected_config"], recipe)
-        self.assertEqual(study._read(study.CONFIG_DIR / "final_selected.json"), recipe)
+        self.assertEqual(study._read(study.CONFIG_DIR / "five_family_selected.json"), recipe)
 
     def test_paired_configs_and_two_stage_ties(self):
         paired = study.paired_configs()

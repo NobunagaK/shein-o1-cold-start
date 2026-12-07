@@ -1,4 +1,6 @@
-# AI 协作记录草稿
+# AI 协作记录（早期工作稿）
+
+本页记录早期单模型实验的分工。初赛使用的正式记录已整理为 [O1_AI_collaboration.docx](../submission/O1_AI_collaboration.docx)，涵盖最终组合的选择与复核。
 
 本项目在模型方案讨论和工程实现中已使用 OpenAI Codex。提交前，请将以下内容整理进官方模板，以实际使用界面、模型版本、费用记录和团队复核记录为准。官方允许用摘要记录关键输入、输出及处理决定。记录中省略个人账号、访问令牌、私钥和原始商品文本。[官方 AI 协作记录模板](https://assets.dotfashion.cn/webassets/recruitment-global-front/44317/39189/aiChallenge/downloads/AI%E5%8D%8F%E4%BD%9C%E8%AE%B0%E5%BD%95%E6%A8%A1%E6%9D%BF.md)
 

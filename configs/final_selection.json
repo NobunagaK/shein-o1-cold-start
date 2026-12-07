@@ -1,85 +1,10 @@
 {
-  "family_tie_order": [
-    "xgboost",
-    "no_pretrain",
-    "tjepa_resnet",
-    "mlp",
-    "ft_transformer"
-  ],
-  "finalists": [
-    {
-      "B03": "0.2636",
-      "B04": "0.2843",
-      "B05": "0.2975",
-      "capacity": 260,
-      "development_mean": "0.27395",
-      "family": "xgboost"
-    },
-    {
-      "B03": "0.2406",
-      "B04": "0.2342",
-      "B05": "0.3086",
-      "capacity": 16,
-      "development_mean": "0.23740",
-      "family": "no_pretrain"
-    },
-    {
-      "B03": "0.2204",
-      "B04": "0.2274",
-      "B05": "0.2996",
-      "capacity": 16,
-      "development_mean": "0.22390",
-      "family": "tjepa_resnet"
-    },
-    {
-      "B03": "0.2470",
-      "B04": "0.2103",
-      "B05": "0.2865",
-      "capacity": 1,
-      "development_mean": "0.22865",
-      "family": "mlp"
-    },
-    {
-      "B03": "0.2227",
-      "B04": "0.1832",
-      "B05": "0.2271",
-      "capacity": 4,
-      "development_mean": "0.20295",
-      "family": "ft_transformer"
-    }
-  ],
-  "model": "tjepa_resnet",
-  "selected_capacity": 16,
-  "selected_config": {
-    "attention_heads": 2,
-    "attr_max_terms": 140,
-    "attr_min_df": 25,
-    "device": "auto",
-    "ema_decay": 0.99,
-    "embedding_dim": 16,
-    "encoder_blocks": 2,
-    "feature_profile": "base",
-    "finetune_epochs": 3,
-    "finetune_lr": 0.0001,
-    "history_priors": true,
-    "inference_batch_size": 128,
-    "mask_fields": 7,
-    "pretrain_batch_size": 256,
-    "pretrain_epochs": 0,
-    "pretrain_lr": 0.001,
-    "pretrain_threads": 2,
-    "resnet_batch_size": 256,
-    "resnet_blocks": 2,
-    "resnet_dropout": 0.1,
-    "resnet_epochs": 12,
-    "resnet_hidden": 96,
-    "resnet_lr": 0.001,
-    "resnet_threads": 1,
-    "resnet_width": 64,
-    "seed": 2026,
-    "variance_weight": 0.05,
-    "weight_decay": 0.01
-  },
-  "selected_config_file": "configs/final_selected.json",
-  "selected_family": "no_pretrain"
+  "model": "ordinal320_tjepa16",
+  "score": {"model": "ordinal_lightgbm", "num_boost_round": 320, "config": "configs/final_selected.json"},
+  "decision": {"model": "tjepa_resnet", "embedding_dim": 16, "pretrain_epochs": 6, "config": "configs/tjepa_selected.json"},
+  "B03": "0.2284",
+  "B04": "0.2262",
+  "development_mean": "0.22730",
+  "B05": "0.3301",
+  "selection_basis": "User-selected combination following retrospective B05 evaluation"
 }

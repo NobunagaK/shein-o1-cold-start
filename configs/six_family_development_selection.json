@@ -1,0 +1,90 @@
+{
+  "family_tie_order": [
+    "xgboost",
+    "no_pretrain",
+    "tjepa_resnet",
+    "mlp",
+    "ft_transformer",
+    "ordinal_lightgbm"
+  ],
+  "finalists": [
+    {
+      "B03": "0.2636",
+      "B04": "0.2843",
+      "B05": "0.2975",
+      "capacity": 260,
+      "development_mean": "0.27395",
+      "family": "xgboost"
+    },
+    {
+      "B03": "0.2406",
+      "B04": "0.2342",
+      "B05": "0.3086",
+      "capacity": 16,
+      "development_mean": "0.23740",
+      "family": "no_pretrain"
+    },
+    {
+      "B03": "0.2204",
+      "B04": "0.2274",
+      "B05": "0.2996",
+      "capacity": 16,
+      "development_mean": "0.22390",
+      "family": "tjepa_resnet"
+    },
+    {
+      "B03": "0.2470",
+      "B04": "0.2103",
+      "B05": "0.2865",
+      "capacity": 1,
+      "development_mean": "0.22865",
+      "family": "mlp"
+    },
+    {
+      "B03": "0.2227",
+      "B04": "0.1832",
+      "B05": "0.2271",
+      "capacity": 4,
+      "development_mean": "0.20295",
+      "family": "ft_transformer"
+    },
+    {
+      "B03": "0.2415",
+      "B04": "0.2308",
+      "B05": "0.3121",
+      "capacity": 400,
+      "development_mean": "0.23615",
+      "family": "ordinal_lightgbm"
+    }
+  ],
+  "model": "ordinal_lightgbm",
+  "selected_capacity": 400,
+  "selected_config": {
+    "history_priors": false,
+    "max_attribute_terms": 140,
+    "min_df": 25,
+    "model": "ordinal_lightgbm",
+    "num_boost_round": 400,
+    "num_thresholds": 4,
+    "params": {
+      "deterministic": true,
+      "force_col_wise": true,
+      "lambda_l2": 3.0,
+      "learning_rate": 0.045,
+      "min_data_in_leaf": 50,
+      "num_leaves": 15,
+      "num_threads": 1,
+      "objective": "binary",
+      "seed": 2026,
+      "verbosity": -1
+    },
+    "thresholds": [
+      "C",
+      "B",
+      "A",
+      "S"
+    ]
+  },
+  "selected_config_file": "configs/ordinal_selected.json",
+  "selected_family": "ordinal_lightgbm"
+}
