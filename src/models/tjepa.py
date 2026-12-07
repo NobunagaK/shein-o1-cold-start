@@ -219,7 +219,9 @@ def fit(X, y, config, model_dir, *, metrics=None):
     labels = np.asarray(y)
     if labels.shape != (len(X),) or len(X) == 0 or not np.isin(labels, np.arange(5)).all():
         raise ValueError("Expected nonempty training data with one tier index (D=0 through S=4) per row.")
-    positive = ("embedding_dim", "attention_heads", "encoder_blocks", "pretrain_epochs",
+    if type(settings["pretrain_epochs"]) is not int or settings["pretrain_epochs"] < 0:
+        raise ValueError("pretrain_epochs must be nonnegative")
+    positive = ("embedding_dim", "attention_heads", "encoder_blocks",
                 "pretrain_batch_size", "mask_fields", "pretrain_threads", "resnet_width",
                 "resnet_hidden", "resnet_blocks", "resnet_epochs", "resnet_batch_size",
                 "resnet_threads", "inference_batch_size")
@@ -258,7 +260,8 @@ def fit(X, y, config, model_dir, *, metrics=None):
             torch.set_num_threads(settings["pretrain_threads"])
             torch.use_deterministic_algorithms(True)
             encoder = FeatureEncoder(schema, settings).to(device)
-            _pretrain(encoder, inputs, schema, settings, device)
+            if settings["pretrain_epochs"]:
+                _pretrain(encoder, inputs, schema, settings, device)
             encoder.eval().requires_grad_(False)
             with torch.inference_mode():
                 chunks = []

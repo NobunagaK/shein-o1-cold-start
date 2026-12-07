@@ -40,6 +40,16 @@ def package_model(model_dir, output_zip):
         raise ValueError(f"Unknown model in manifest: {model!r}")
 
     model_code, weight = MODEL_FILES[model]
+    recipe_note = None
+    if model == "tjepa_resnet":
+        import numpy as np
+
+        with np.load(model_dir / weight, allow_pickle=False) as weights:
+            config = json.loads(weights["metadata"].item())["config"]
+        if config.get("pretrain_epochs") == 0:
+            recipe_note = (f"\n本包使用无 JEPA 预训练的字段编码器与表格 ResNet。编码器从随机权重开始，"
+                           f"字段嵌入宽度为 {config['embedding_dim']}。分类头监督训练 {config['resnet_epochs']} 轮，"
+                           f"编码器与分类头共同监督微调 {config['finetune_epochs']} 轮。\n").encode("utf-8")
     files = [(PROJECT_ROOT / name, name) for name in (*COMMON_CODE, model_code)]
     files.append((PROJECT_ROOT / "docs" / "run_prediction.md", "RUN.md"))
     for name in ("manifest.json", "features.json", weight):
@@ -49,7 +59,16 @@ def package_model(model_dir, output_zip):
         staged = Path(tmp) / "submission.zip"
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as archive:
             for source, member in files:
-                archive.write(source, member)
+                if recipe_note is None:
+                    archive.write(source, member)
+                else:
+                    # Keep the released model package identical across checkouts and file timestamps.
+                    info = ZipInfo(member)
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    content = source.read_bytes()
+                    archive.writestr(info, content + recipe_note if member == "RUN.md" else content,
+                                     compress_type=ZIP_DEFLATED)
         staged.replace(output_zip)
     return output_zip
 

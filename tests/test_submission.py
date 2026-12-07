@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -44,9 +45,10 @@ class SubmissionPackageTests(unittest.TestCase):
             root = Path(tmp)
             model_dir = root / "training_artifacts"
             model_dir.mkdir()
-            for name in ("features.json", "xgboost.ubj", "tjepa_resnet.npz",
+            for name in ("features.json", "xgboost.ubj",
                          "truth.csv", "train.csv", "submission.csv", "training.log"):
                 (model_dir / name).write_bytes(b"test content")
+            np.savez(model_dir / "tjepa_resnet.npz", metadata=json.dumps({"config": {"pretrain_epochs": 6}}))
             for model, weight, module in (
                 ("xgboost", "xgboost.ubj", "xgboost_model.py"),
                 ("tjepa_resnet", "tjepa_resnet.npz", "neural_inference.py"),
@@ -60,8 +62,28 @@ class SubmissionPackageTests(unittest.TestCase):
                             "src/inference.py", "src/history.py", "src/models/__init__.py", "src/models/" + module,
                             "model/manifest.json", "model/features.json", "model/" + weight,
                         })
-                        self.assertEqual(archive.read("model/" + weight), b"test content")
+                        self.assertEqual(archive.read("model/" + weight), (model_dir / weight).read_bytes())
                         self.assertEqual(json.loads(archive.read("model/manifest.json"))["model"], model)
+
+    def test_no_pretraining_package_uses_weight_metadata_and_is_reproducible(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model = root / "model"
+            model.mkdir()
+            (model / "features.json").write_text("{}")
+            manifest = model / "manifest.json"
+            manifest.write_text('{"model":"tjepa_resnet"}')
+            cfg = {"embedding_dim": 32, "resnet_epochs": 12, "finetune_epochs": 3, "pretrain_epochs": 0}
+            np.savez(model / "tjepa_resnet.npz", metadata=json.dumps({"config": cfg}))
+            first = package_model(model, root / "package.zip").read_bytes()
+            os.utime(manifest, (1_000_000_000, 1_000_000_000))
+            self.assertEqual(package_model(model, root / "other.zip").read_bytes(), first)
+            with ZipFile(io.BytesIO(first)) as archive:
+                note = archive.read("RUN.md").decode("utf-8")
+                self.assertIn("无 JEPA 预训练", note)
+                self.assertIn("宽度为 32", note)
+                self.assertEqual(archive.read("model/manifest.json"), manifest.read_bytes())
+                self.assertEqual(archive.read("predict.py"), (packaging.PROJECT_ROOT / "predict.py").read_bytes())
 
     def test_missing_weight_preserves_previous_submission(self):
         with TemporaryDirectory() as tmp:
@@ -146,7 +168,7 @@ class CapacityPackageTests(unittest.TestCase):
             model.mkdir(parents=True)
             (model / "manifest.json").write_text('{"model":"tjepa_resnet"}')
             (model / "features.json").write_text("{}")
-            (model / "tjepa_resnet.npz").write_bytes(str(width).encode())
+            np.savez(model / "tjepa_resnet.npz", metadata=json.dumps({"config": {"embedding_dim": width, "pretrain_epochs": 6}}))
             (run / "config.json").write_text(json.dumps({"embedding_dim": width}))
             (run / "training_metrics.json").write_text('{"device":"cpu"}')
             (run / "train.csv").write_text("never archive")
@@ -172,7 +194,8 @@ class CapacityPackageTests(unittest.TestCase):
                 self.assertEqual(json.loads(archive.read(prefix + "config.json"))["embedding_dim"], width)
                 with ZipFile(io.BytesIO(archive.read(prefix + "team_pkg.zip"))) as team:
                     self.assertIn("predict.py", team.namelist())
-                    self.assertEqual(team.read("model/tjepa_resnet.npz"), str(width).encode())
+                    self.assertEqual(team.read("model/tjepa_resnet.npz"),
+                                     (self.root / row["model_dir"] / "tjepa_resnet.npz").read_bytes())
                     self.assertFalse(any(n.endswith(".csv") for n in team.namelist()))
             self.assertEqual(set(archive.namelist()), expected)
             self.assertEqual(archive.read("summary.csv"), self.summary.read_bytes())

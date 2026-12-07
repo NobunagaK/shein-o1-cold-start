@@ -47,6 +47,9 @@ def main():
     review = actions.add_parser("review-b05", help="Score all five fixed capacities of each family on B05")
     review.add_argument("--data-dir", required=True, type=Path)
     review.add_argument("--output-dir", required=True, type=Path, help="New directory for retrospective results")
+    paired = actions.add_parser("pretrain-study", help="Compare five paired encoder sizes and select the final recipe")
+    paired.add_argument("--data-dir", required=True, type=Path)
+    paired.add_argument("--output-dir", type=Path, default=Path("outputs/pretraining_comparison"))
     source = actions.add_parser("source", help="Export reproducible project source for review")
     source.add_argument("--out", required=True, type=Path)
     check = actions.add_parser("audit", help="Check keys, time batches and missing inputs")
@@ -69,6 +72,10 @@ def main():
         from src.b05_review import review_b05
 
         print(review_b05(args.data_dir, args.output_dir))
+    elif args.action == "pretrain-study":
+        from src.pretraining_study import run_study
+
+        print(run_study(args.data_dir, args.output_dir))
     elif args.action == "tune":
         from src.tune import tune
 
