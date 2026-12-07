@@ -1,0 +1,18 @@
+[
+  {"name": "default", "params": {}},
+  {"name": "rolling_history", "params": {"history_priors": true}},
+  {"name": "rolling_history_finetune", "params": {"history_priors": true, "finetune_epochs": 3}},
+  {"name": "rolling_history_context_finetune", "params": {"history_priors": true, "feature_profile": "listing_context", "finetune_epochs": 3}},
+  {"name": "listing_context", "params": {"feature_profile": "listing_context"}},
+  {"name": "joint_finetune", "params": {"finetune_epochs": 3}},
+  {"name": "listing_context_finetune", "params": {"feature_profile": "listing_context", "finetune_epochs": 3}},
+  {"name": "wider_attribute_vocab", "params": {"attr_min_df": 5, "attr_max_terms": 768}},
+  {"name": "pretrain_10_epochs", "params": {"pretrain_epochs": 10}},
+  {"name": "mask_4_fields", "params": {"mask_fields": 4}},
+  {"name": "mask_11_fields", "params": {"mask_fields": 11}},
+  {"name": "head_dropout_025", "params": {"resnet_dropout": 0.25}},
+  {"name": "head_width_32", "params": {"resnet_width": 32, "resnet_hidden": 48}},
+  {"name": "head_lr_0004", "params": {"resnet_lr": 0.0004}},
+  {"name": "history_finetune_width32", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 32, "attention_heads": 4, "resnet_width": 96, "resnet_hidden": 144}},
+  {"name": "history_finetune_width48", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 48, "attention_heads": 4, "resnet_width": 128, "resnet_hidden": 192}}
+]

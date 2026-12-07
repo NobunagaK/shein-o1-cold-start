@@ -1,0 +1,8 @@
+[
+  {"name": "default", "params": {}},
+  {"name": "rolling_history_finetune", "params": {"history_priors": true, "finetune_epochs": 3}},
+  {"name": "gpu_width64", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 64, "attention_heads": 4, "encoder_blocks": 3, "resnet_width": 256, "resnet_hidden": 384, "inference_batch_size": 64}},
+  {"name": "gpu_width96", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 96, "attention_heads": 8, "encoder_blocks": 4, "resnet_width": 256, "resnet_hidden": 384, "inference_batch_size": 64}},
+  {"name": "history_finetune_width32", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 32, "attention_heads": 4, "resnet_width": 96, "resnet_hidden": 144}},
+  {"name": "history_finetune_width48", "params": {"history_priors": true, "finetune_epochs": 3, "embedding_dim": 48, "attention_heads": 4, "resnet_width": 128, "resnet_hidden": 192}}
+]

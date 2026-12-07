@@ -1,0 +1,20 @@
+{
+  "attr_max_terms": 140,
+  "attr_min_df": 25,
+  "feature_profile": "listing_context",
+  "history_priors": true,
+  "num_boost_round": 260,
+  "params": {
+    "colsample_bytree": 1.0,
+    "eta": 0.025,
+    "grow_policy": "depthwise",
+    "max_depth": 4,
+    "max_leaves": 12,
+    "min_child_weight": 16,
+    "reg_alpha": 0.0,
+    "reg_lambda": 5,
+    "seed": 2026,
+    "subsample": 1.0,
+    "tree_method": "hist"
+  }
+}

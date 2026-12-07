@@ -1,0 +1,10 @@
+{
+  "model": "ordinal320_tjepa16",
+  "score": {"model": "ordinal_lightgbm", "num_boost_round": 320, "config": "configs/final_selected.json"},
+  "decision": {"model": "tjepa_resnet", "embedding_dim": 16, "pretrain_epochs": 6, "config": "configs/tjepa_selected.json"},
+  "B03": "0.2284",
+  "B04": "0.2262",
+  "development_mean": "0.22730",
+  "B05": "0.3301",
+  "selection_basis": "User-selected combination following retrospective B05 evaluation"
+}

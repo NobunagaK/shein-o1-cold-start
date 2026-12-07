@@ -1,0 +1,26 @@
+{
+  "history_priors": false,
+  "max_attribute_terms": 140,
+  "min_df": 25,
+  "model": "ordinal_lightgbm",
+  "num_boost_round": 320,
+  "num_thresholds": 4,
+  "params": {
+    "deterministic": true,
+    "force_col_wise": true,
+    "lambda_l2": 3.0,
+    "learning_rate": 0.045,
+    "min_data_in_leaf": 50,
+    "num_leaves": 15,
+    "num_threads": 1,
+    "objective": "binary",
+    "seed": 2026,
+    "verbosity": -1
+  },
+  "thresholds": [
+    "C",
+    "B",
+    "A",
+    "S"
+  ]
+}
